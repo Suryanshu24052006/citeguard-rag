@@ -6,6 +6,7 @@
 [![Live demo](https://img.shields.io/badge/demo-live-brightgreen)](https://citeguard-rag-xjrp.onrender.com)
 ![Python](https://img.shields.io/badge/python-3.11+-blue)
 ![FastAPI](https://img.shields.io/badge/FastAPI-009688)
+[![License: MIT](https://img.shields.io/badge/license-MIT-yellow)](LICENSE)
 
 **▶ Live demo: [citeguard-rag-xjrp.onrender.com](https://citeguard-rag-xjrp.onrender.com)** · [API docs](https://citeguard-rag-xjrp.onrender.com/docs) · [Live test report](evals/live_results.md)
 
@@ -126,3 +127,7 @@ Dockerfile · render.yaml # free-tier deployment
 | **Multimodal-RAG-Survey**: github.com/llm-lab-org/Multimodal-RAG-Survey | Layout-aware chunking for complex technical documents | Heading-aware chunks, atomic code fences, row-wise table linearization in `ingest/chunk.py` |
 
 Not yet implemented: cross-source conflict resolution, and a larger real-world corpus to stress retrieval recall.
+
+## License
+
+[MIT](LICENSE) © 2026 Suryanshu Gautam Chandel
