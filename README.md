@@ -68,6 +68,16 @@ question ─► SQLite cache hit? ───────────────�
 - **Deterministic and testable.** The verifier, gate and cache are pure logic covered by 14 unit tests that run in about 1 s in CI, with no model downloads.
 - **Cost controls.** 1,500-token context cap, pre-LLM refusal, and a SQLite cache keyed on the normalized question plus a fingerprint of all settings, so any config change invalidates stale answers.
 
+## Testing
+
+Three layers, each runnable on its own:
+
+| Layer | What it checks | How |
+|---|---|---|
+| **Unit tests** (14, ~1 s, run in CI) | Chunker keeps code and tables whole · golden labels match the corpus · RRF, FTS5 query escaping and token cap · verifier accepts verbatim quotes and rejects fabricated, too-short, wrong-chunk and schema-invalid ones · low-score questions refuse with **zero** LLM calls · cache hits skip retrieval and the LLM · metric definitions | `pytest` |
+| **Offline eval** | Baseline vs CiteGuard on the 25-question golden set; refusal accuracy at each candidate threshold | `python -m evals.run_eval` |
+| **Live black-box test** | The deployed service over HTTP: accuracy, latency p50/p95, tokens | `python -m evals.live_test <url>` → [report](evals/live_results.md) |
+
 ## Quickstart
 
 ```bash
