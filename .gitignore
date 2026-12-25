@@ -1,0 +1,46 @@
+# Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.venv/
+venv/
+build/
+dist/
+
+# Node
+node_modules/
+
+# Local indexes, caches, logs (rebuilt by `python -m citeguard.ingest.index`)
+data/*.sqlite
+data/*.sqlite-*
+data/qdrant*/
+*.db
+*.db-wal
+*.db-shm
+*.log
+
+# Model weights / generated artifacts
+.hf/
+*.safetensors
+*.bin
+*.pt
+*.onnx
+evals/results.json
+evals/sweep.json
+
+# OS / editor junk
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/

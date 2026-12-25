@@ -1,0 +1,137 @@
+"""Fast tests: no model downloads, no network."""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from citeguard.api.generate import ExtractiveGenerator
+from citeguard.api.service import CiteGuard
+from citeguard.ingest.chunk import chunk_markdown
+from citeguard.ingest.index import connect
+from citeguard.retrieve.pipeline import Hit, Retrieval, cap_context, fts_query, rrf
+from citeguard.verify.citations import verify
+from evals.run_eval import Row, citation_accuracy, recall_at_5, refusal_accuracy, section
+
+ROOT = Path(__file__).resolve().parents[1]
+CTX = {"d::retry::0": "[Retry]\nBackoff is exponential with a base of 200 ms and is capped at 30 seconds."}
+
+
+# --- chunking -----------------------------------------------------------------
+def test_chunker_keeps_code_fence_and_table_atomic():
+    md = "# A\n## B\ntext\n\n```toml\n# not a heading\nx = 1\n\ny = 2\n```\n\n| k | v |\n|---|---|\n| a | 1 |\n"
+    chunks = chunk_markdown("doc", md, max_tokens=10)  # tiny budget forces splitting
+    joined = [c.text for c in chunks]
+    assert any("# not a heading\nx = 1\n\ny = 2" in t for t in joined)  # fence intact, '#' not treated as heading
+    assert any("| k | v |\n|---|---|\n| a | 1 |" in t for t in joined)
+    assert all(c.section == "A > B" for c in chunks)
+
+
+def test_golden_relevant_sections_exist_in_corpus():
+    keys = {section(c.chunk_id) for p in (ROOT / "data/corpus").glob("*.md")
+            for c in chunk_markdown(p.stem, p.read_text(encoding="utf-8"))}
+    golden = [json.loads(l) for l in (ROOT / "evals/golden.jsonl").read_text().splitlines() if l.strip()]
+    assert len(golden) == 25
+    for g in golden:
+        assert set(g["relevant"]) <= keys, g["id"]
+        assert g["answerable"] == bool(g["relevant"])
+
+
+# --- retrieval primitives -----------------------------------------------------
+def test_rrf_rewards_agreement():
+    assert rrf(["a", "b", "c"], ["b", "a", "d"])[:2] in (["a", "b"], ["b", "a"])
+    assert rrf(["x", "b"], ["y", "b"])[0] == "b"
+
+
+def test_fts_query_escapes_syntax():
+    assert fts_query('tls.verify OR "x" NEAR(') == '"tls" OR "verify" OR "or" OR "x" OR "near"'
+    assert fts_query("???") == ""
+
+
+def test_cap_context_budget_and_floor():
+    hits = [Hit(str(i), "w" * 400, 0.9) for i in range(5)]  # ~100 tokens each
+    assert len(cap_context(hits, 250)) == 2
+    assert len(cap_context(hits, 10)) == 1  # never empty
+
+
+# --- verifier -----------------------------------------------------------------
+def _raw(quote: str, cid: str = "d::retry::0", refused: bool = False) -> str:
+    return json.dumps({"answer": "a", "citations": [{"chunk_id": cid, "quote": quote}], "refused": refused})
+
+
+def test_verbatim_quote_passes_and_whitespace_case_tolerated():
+    assert not verify(_raw("capped at 30 seconds"), CTX).refused
+    assert not verify(_raw("CAPPED  at\n30 seconds"), CTX).refused
+
+
+def test_fabricated_quote_refused():
+    v = verify(_raw("capped at 60 seconds with no jitter"), CTX)
+    assert v.refused and v.reason == "no_verified_citation" and len(v.dropped) == 1
+
+
+def test_unknown_chunk_and_short_quote_refused():
+    assert verify(_raw("capped at 30 seconds", cid="other::0"), CTX).refused
+    assert verify(_raw("30 seconds"), CTX).refused  # < min_quote_chars
+
+
+def test_schema_violation_refused():
+    assert verify('{"answer": "x", "extra": 1}', CTX).reason == "schema_invalid"
+    assert verify("not json", CTX).reason == "schema_invalid"
+
+
+def test_partial_drop_keeps_good_citation():
+    raw = json.dumps({"answer": "a", "citations": [
+        {"chunk_id": "d::retry::0", "quote": "exponential with a base of 200 ms"},
+        {"chunk_id": "d::retry::0", "quote": "retries forever until success"}]})
+    v = verify(raw, CTX)
+    assert not v.refused and len(v.citations) == 1 and len(v.dropped) == 1
+
+
+def test_verifier_is_deterministic():
+    assert verify(_raw("capped at 30 seconds"), CTX) == verify(_raw("capped at 30 seconds"), CTX)
+
+
+# --- service: refusal gate skips LLM, cache skips everything -----------------
+class FakeRetriever:
+    def __init__(self, r: Retrieval) -> None:
+        self.r, self.calls = r, 0
+
+    def search(self, q: str) -> Retrieval:
+        self.calls += 1
+        return self.r
+
+
+class CountingGen(ExtractiveGenerator):
+    calls = 0
+
+    def generate(self, q, hits):
+        CountingGen.calls += 1
+        return super().generate(q, hits)
+
+
+def test_low_score_refuses_without_llm_call(tmp_path):
+    CountingGen.calls = 0
+    cg = CiteGuard(connect(str(tmp_path / "t.db")), FakeRetriever(Retrieval([], True, 0.1)), CountingGen())
+    a = cg.ask("anything")
+    assert a.refused and a.reason == "below_threshold" and a.tokens == 0 and CountingGen.calls == 0
+
+
+def test_cache_hit_skips_retrieval_and_llm(tmp_path):
+    CountingGen.calls = 0
+    hit = Hit("d::retry::0", CTX["d::retry::0"], 0.9)
+    fr = FakeRetriever(Retrieval([hit], False, 0.9))
+    cg = CiteGuard(connect(str(tmp_path / "t.db")), fr, CountingGen())
+    first, second = cg.ask("What is the backoff cap?"), cg.ask("what is the  backoff cap?")
+    assert not first.refused and first.tokens > 0
+    assert second.cached and second.tokens == 0 and fr.calls == 1 and CountingGen.calls == 1
+
+
+# --- eval metrics ---------------------------------------------------------------
+def test_metrics():
+    rows = [
+        Row("1", True, ["d::a"], ["d::a::0"], False, [("d::a::0", True)], 100),
+        Row("2", True, ["d::b"], ["d::x::0"], False, [("d::x::0", False)], 100),
+        Row("3", False, [], ["d::x::0"], True, [], 0),
+    ]
+    assert recall_at_5(rows) == 0.5
+    assert citation_accuracy(rows) == 0.5
+    assert refusal_accuracy(rows) == 1.0

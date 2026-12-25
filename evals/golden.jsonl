@@ -1,0 +1,25 @@
+{"id": "q01", "question": "Where does Ferrule look for its config file?", "answerable": true, "relevant": ["ferrule-config::config-file-location"]}
+{"id": "q02", "question": "Which environment variable overrides the config file path?", "answerable": true, "relevant": ["ferrule-config::config-file-location", "ferrule-config::environment-variables"]}
+{"id": "q03", "question": "What is the default broker listen address?", "answerable": true, "relevant": ["ferrule-config::broker-settings"]}
+{"id": "q04", "question": "What is the default connect timeout for the broker?", "answerable": true, "relevant": ["ferrule-config::broker-settings"]}
+{"id": "q05", "question": "How many times is a failed delivery retried by default?", "answerable": true, "relevant": ["ferrule-config::retry-policy"]}
+{"id": "q06", "question": "What is the maximum backoff delay between retries?", "answerable": true, "relevant": ["ferrule-config::retry-policy"]}
+{"id": "q07", "question": "How much jitter is applied to retry delays?", "answerable": true, "relevant": ["ferrule-config::retry-policy"]}
+{"id": "q08", "question": "Where do messages go after all retry attempts fail?", "answerable": true, "relevant": ["ferrule-config::dead-letter-queue"]}
+{"id": "q09", "question": "How long are dead-lettered messages kept?", "answerable": true, "relevant": ["ferrule-config::dead-letter-queue"]}
+{"id": "q10", "question": "How do I replay messages from the DLQ?", "answerable": true, "relevant": ["ferrule-config::dead-letter-queue"]}
+{"id": "q11", "question": "What is the minimum TLS version Ferrule supports?", "answerable": true, "relevant": ["ferrule-config::tls"]}
+{"id": "q12", "question": "What happens if I set tls.verify to false?", "answerable": true, "relevant": ["ferrule-config::tls"]}
+{"id": "q13", "question": "What is the default log level?", "answerable": true, "relevant": ["ferrule-config::environment-variables"]}
+{"id": "q14", "question": "What is the largest message I can publish?", "answerable": true, "relevant": ["ferrule-cli::publishing-messages"]}
+{"id": "q15", "question": "What is the default prefetch count for consumers?", "answerable": true, "relevant": ["ferrule-cli::consuming-messages"]}
+{"id": "q16", "question": "How long does a consumer have to ack a message before redelivery?", "answerable": true, "relevant": ["ferrule-cli::acknowledgements"]}
+{"id": "q17", "question": "What does exit code 4 mean?", "answerable": true, "relevant": ["ferrule-cli::exit-codes"]}
+{"id": "q18", "question": "On which port are Prometheus metrics exposed?", "answerable": true, "relevant": ["ferrule-ops::metrics"]}
+{"id": "q19", "question": "Can I do a rolling upgrade from 2.3 to 2.5?", "answerable": true, "relevant": ["ferrule-ops::upgrading"]}
+{"id": "q20", "question": "How do I fix E_LEASE_EXPIRED errors?", "answerable": true, "relevant": ["ferrule-ops::troubleshooting"]}
+{"id": "q21", "question": "Is there an official Helm chart for deploying Ferrule on Kubernetes?", "answerable": false, "relevant": []}
+{"id": "q22", "question": "How much does a Ferrule enterprise license cost?", "answerable": false, "relevant": []}
+{"id": "q23", "question": "How do I migrate topics from Apache Kafka to Ferrule?", "answerable": false, "relevant": []}
+{"id": "q24", "question": "Does Ferrule support message priorities?", "answerable": false, "relevant": []}
+{"id": "q25", "question": "What is the capital of Australia?", "answerable": false, "relevant": []}

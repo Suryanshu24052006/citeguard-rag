@@ -1,0 +1,8 @@
+.venv
+**/__pycache__
+.pytest_cache
+data/*.sqlite
+data/qdrant*
+evals/results.json
+evals/sweep.json
+.env
