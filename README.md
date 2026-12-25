@@ -1,124 +1,118 @@
 # CiteGuard RAG
 
-Question answering over technical documentation that **either answers with verbatim-verified citations or refuses**. No answer reaches the user unless every citation it shows is copied word for word from a retrieved source chunk.
+**Question answering over technical docs that cites its sources word for word, or refuses.**
 
-- **Hybrid retrieval:** SQLite FTS5 (BM25) + Qdrant dense search (BGE), fused with Reciprocal Rank Fusion
-- **Cross-encoder reranking** with `bge-reranker-v2-m3`
-- **Deterministic refusal:** off-topic questions are rejected *before* the LLM runs (0 tokens spent)
-- **Citation verification** with Pydantic v2 + rapidfuzz: no LLM-as-judge
-- **Stage-separated evals:** retrieval, grounding, refusal and cost measured independently against a baseline
+[![CI](https://github.com/Suryanshu24052006/citeguard-rag/actions/workflows/ci.yml/badge.svg)](https://github.com/Suryanshu24052006/citeguard-rag/actions/workflows/ci.yml)
+[![Live demo](https://img.shields.io/badge/demo-live-brightgreen)](https://citeguard-rag-xjrp.onrender.com)
+![Python](https://img.shields.io/badge/python-3.11+-blue)
+![FastAPI](https://img.shields.io/badge/FastAPI-009688)
+
+**▶ Live demo: [citeguard-rag-xjrp.onrender.com](https://citeguard-rag-xjrp.onrender.com)** · [API docs](https://citeguard-rag-xjrp.onrender.com/docs) · [Live test report](evals/live_results.md)
+
+<sub>Hosted on Render's free tier: the first request after 15 idle minutes takes ~1 minute while the instance wakes up.</sub>
+
+| Answers carry verified quotes | Unsupported questions are refused before any LLM call |
+|---|---|
+| ![Answer with verified citation](docs/demo-answer.jpg) | ![Refusal](docs/demo-refusal.png) |
+
+## Why it exists
+
+Most RAG demos will confidently answer anything, with citations that may not actually say what the answer claims. CiteGuard makes two guarantees, both enforced in code rather than in a prompt:
+
+1. **Every citation shown is verbatim.** Each quote is fuzzy-matched against the exact chunk it cites. A citation that fails is dropped; if none survive, the answer is withheld.
+2. **Out-of-scope questions are refused deterministically.** A cross-encoder relevance gate runs *before* generation, so off-topic questions cost zero LLM tokens and cannot be hallucinated.
+
+## Results
+
+Measured on a 25-question golden set (20 answerable, each labelled with its gold doc section, plus 5 out of scope), comparing against a naive RAG baseline (dense top-5 only: no BM25, reranker, gate or verification).
+
+| Metric | Baseline | CiteGuard | Deployed (live, over HTTP) |
+|---|---|---|---|
+| Refusal accuracy | 80% | **96%** | **96%** |
+| Citation accuracy | 95% | **100%** | **100%** |
+| Prompt tokens / query | 559 | **477 (−15%)** | 477 |
+| Latency p50 | – | 0.4 s (laptop) | 4.0 s (free 0.1-CPU tier) |
+
+Numbers are for the free-tier lite models (`bge-small-en-v1.5` + `ms-marco-MiniLM-L-6-v2`). With the full models (`bge-large-en-v1.5` + `bge-reranker-v2-m3`) the refusal gate separates **all 25** questions. Full per-question results: [evals/live_results.md](evals/live_results.md).
+
+*Honest caveats:* the sample corpus is small (16 chunks), so Recall@5 is saturated at 100% for both systems. The one live miss is "Does Ferrule support message priorities?", which the small reranker scores as relevant (0.93).
 
 ## Architecture
 
 ```
-question ─► SQLite cache hit? ──────────────────────────────────────────────► cached answer
+question ─► SQLite cache hit? ───────────────────────────────────────► cached answer
                │ miss
-               ├─► FTS5 BM25 (top 20) ──┐
-               └─► Qdrant BGE (top 20) ─┴─► RRF (k=60) ─► bge-reranker-v2-m3
-                                                              │
-                                   best score < 0.35 ? ───────┴──► REFUSE (no LLM call)
-                                                              │ no
-                                      top 5 chunks, ≤ 1,500 context tokens
-                                                              │
-                                Groq gpt-oss-120b, strict JSON schema output
-                                                              │
-                     Pydantic parse ─► every quote must fuzzy-match its cited chunk (≥ 90)
-                                                              │
-                                   0 verified citations ? ──► REFUSE
-                                                              │
-                                               answer + verified citations
+               ├─► SQLite FTS5 BM25 (top 20) ─┐
+               └─► Qdrant dense BGE (top 20) ─┴─► Reciprocal Rank Fusion ─► cross-encoder rerank
+                                                                                │
+                                         best relevance < threshold ? ──────────┴──► REFUSE (0 tokens)
+                                                                                │
+                                                top 5 chunks, ≤ 1,500 context tokens
+                                                                                │
+                                           Groq LLM, strict JSON-schema output
+                                                                                │
+                            Pydantic parse ─► each quote must match its cited chunk (rapidfuzz ≥ 90)
+                                                                                │
+                                         no verified citation ? ──► REFUSE ─────┴──► answer + citations
 ```
+
+**Stack:** Python 3.11 · FastAPI · Pydantic v2 · SQLite FTS5 · Qdrant (local) · BGE embeddings · cross-encoder rerankers (sentence-transformers or ONNX via fastembed) · Groq (`gpt-oss-120b`) · rapidfuzz · pytest · Docker · GitHub Actions · Render
+
+## Engineering highlights
+
+- **Hybrid retrieval.** BM25 catches exact tokens such as `E_LEASE_EXPIRED` or `tls.verify`; dense search catches paraphrases. RRF fuses the two rankings without score calibration.
+- **Layout-aware chunking.** Chunks follow the heading hierarchy, code fences are never split, and Markdown tables are rewritten row by row as `Column: value` text. That last change raised the reranker score of a table-only answer from 0.001 to 0.80.
+- **Data-driven refusal threshold.** The eval reports refusal accuracy at each candidate cutoff, so the threshold is chosen from the measured score gap between answerable and out-of-scope questions, per reranker.
+- **Found and fixed a silent scoring bug.** The cross-encoder library already applied a sigmoid; applying a second one squashed every score into 0.50–0.73 and quietly disabled the refusal gate. It surfaced because the per-question scores clustered at exactly sigmoid(0) and sigmoid(1).
+- **Two deployment profiles.** `torch` runs the full models (~4 GB RAM). `onnx` swaps PyTorch for ONNX Runtime and runs in a measured **411 MB peak**, which fits a free 512 MB instance.
+- **Deterministic and testable.** The verifier, gate and cache are pure logic covered by 14 unit tests that run in about 1 s in CI, with no model downloads.
+- **Cost controls.** 1,500-token context cap, pre-LLM refusal, and a SQLite cache keyed on the normalized question plus a fingerprint of all settings, so any config change invalidates stale answers.
 
 ## Quickstart
 
 ```bash
-git clone <this-repo> && cd citeguard-rag
-python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
-pip install -e ".[dev]"
-cp .env.example .env                                    # add your GROQ_API_KEY
+git clone https://github.com/Suryanshu24052006/citeguard-rag && cd citeguard-rag
+python -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\activate
+pip install -e ".[onnx,dev]"                           # or ".[torch,dev]" for the full models
+cp .env.example .env                                   # optional: add GROQ_API_KEY
 
-pytest                                                  # 14 fast tests, no downloads
-python -m citeguard.ingest.index data/corpus            # build BM25 + vector indexes
-uvicorn citeguard.api.main:app --reload                 # http://127.0.0.1:8000/docs
+pytest                                                 # 14 unit tests
+python -m citeguard.ingest.index data/corpus           # build BM25 + vector indexes
+uvicorn citeguard.api.main:app --reload                # demo at http://127.0.0.1:8000
 ```
+
+Without `GROQ_API_KEY`, answers come from a deterministic extractive generator, so everything runs offline.
 
 ```bash
-curl -X POST localhost:8000/ask -H "Content-Type: application/json" \
-     -d '{"question": "How long are dead-lettered messages kept?"}'
+python -m evals.run_eval                               # baseline vs CiteGuard
+python -m evals.live_test https://<your-deployment>    # black-box test over HTTP
+python -m evals.sweep                                  # every embedder x reranker (x LLM) combination
+docker build -t citeguard . && docker run -p 7860:7860 citeguard
 ```
-
-Without `GROQ_API_KEY` the service falls back to a deterministic extractive generator, so it runs fully offline.
-
-### Docker
-
-```bash
-docker build -t citeguard .
-docker run -p 7860:7860 -e GROQ_API_KEY=... citeguard
-```
-
-Models and indexes are baked into the image at build time, so cold starts download nothing. The same image runs on Hugging Face Spaces, Render or Fly.io.
-
-## Evaluation
-
-```bash
-python -m evals.run_eval                     # baseline vs CiteGuard (offline generator)
-python -m evals.run_eval --generator groq    # with the real LLM
-python -m evals.sweep                        # every embedder x reranker (x LLM) combination
-```
-
-The golden set (`evals/golden.jsonl`) has 25 questions: 20 answerable, each labelled with its gold doc section, and 5 out of scope.
-
-| Stage | Metric | Definition |
-|---|---|---|
-| Retrieval | Recall@5 | Answerable questions with ≥ 1 gold section among the chunks sent to the LLM |
-| Grounding | Citation Accuracy | Answerable questions answered with every shown citation verified **and** ≥ 1 in a gold section |
-| Decision | Refusal Accuracy | All questions where `refused == not answerable` |
-| Cost | Tokens/Query | Mean LLM tokens (0 for gated refusals and cache hits) |
-
-**Baseline** = dense top-5 only: no BM25, no reranker, no refusal gate, no verification, no token cap.
-
-The sweep compares `bge-small-en-v1.5` / `bge-large-en-v1.5` / `bge-m3` embedders against `bge-reranker-base` / `-large` / `-v2-m3` rerankers, plus `gpt-oss-120b` / `gpt-oss-20b` / `qwen3.8-27b` when a Groq key is set. It also reports refusal accuracy at each candidate threshold, so the cutoff is picked from data.
-
-## Design decisions
-
-| Decision | Why | Trade-off |
-|---|---|---|
-| BM25 + dense, fused with RRF | BM25 nails exact tokens (`E_LEASE_EXPIRED`, `tls.verify`); dense handles paraphrase. RRF needs no score calibration. | Two indexes to keep in sync |
-| Rerank 20 fused candidates | Sharper top-5 and a usable relevance score for the refusal gate | ~20 cross-encoder passes per query |
-| Refuse when `sigmoid(top logit) < 0.35` | Decided before generation: off-topic queries cost nothing and cannot be hallucinated | Threshold is corpus-specific; tune with the sweep |
-| Verbatim quote check (`partial_ratio ≥ 90`, ≥ 20 chars, chunk must be in context) | Deterministic, auditable, free | Rejects correct but paraphrased citations |
-| Drop unverified citations; none left → refuse | Users never see an unsupported citation | Some correct answers become refusals |
-| Strict JSON-schema decoding + Pydantic re-validation | Output is always parseable; length limits still enforced | Ties generation to models that support strict mode |
-| 1,500-token context cap | Bounded cost and latency | Long multi-section answers may lose context |
-| SQLite cache keyed on normalized question + settings fingerprint | Repeat queries skip retrieval and the LLM; any config change invalidates entries | No near-duplicate (semantic) cache hits |
-| Layout-aware chunking | Code fences and tables are never split; each chunk carries its heading path | Very large sections produce uneven chunk sizes |
 
 ## Project layout
 
 ```
 citeguard/
-  config.py              # all tunables; reads .env
+  config.py              # every tunable in one place; reads .env
   ingest/chunk.py        # layout-aware Markdown chunker
   ingest/index.py        # SQLite FTS5 + Qdrant indexes, cache and log tables
-  retrieve/pipeline.py   # BM25 + dense + RRF + rerank + refusal + token cap
+  retrieve/pipeline.py   # BM25 + dense + RRF + rerank + refusal gate + token cap
   verify/citations.py    # Pydantic contract + deterministic citation verifier
   api/generate.py        # Groq generator | offline extractive generator
   api/service.py         # cache → retrieve → gate → generate → verify → log
-  api/main.py            # FastAPI: POST /ask, GET /healthz
-evals/
-  golden.jsonl           # 25-question golden set
-  run_eval.py            # baseline vs CiteGuard
-  sweep.py               # model sweep
+  api/main.py            # FastAPI: demo page, POST /ask, GET /healthz
+evals/                   # golden set, offline eval, model sweep, live HTTP test
 data/corpus/             # sample docs for a fictional message broker ("Ferrule")
-tests/test_core.py
-Dockerfile
+tests/                   # unit tests (run in CI)
+Dockerfile · render.yaml # free-tier deployment
 ```
 
 ## Research & references
 
 | Source | Idea | Where it shows up |
 |---|---|---|
-| **mmRAG**: Xu et al., arXiv:2505.11180 (2025) | Evaluate routing, retrieval and generation separately rather than end-to-end only; pair BM25 with dense BGE embeddings | `evals/run_eval.py` reports Recall@5, Citation Accuracy and Refusal Accuracy as independent metrics; `retrieve/pipeline.py` fuses FTS5 BM25 with BGE dense search |
-| **Multimodal-RAG-Survey**: github.com/llm-lab-org/Multimodal-RAG-Survey | Layout-aware chunking for complex technical documents | `ingest/chunk.py` splits on heading hierarchy, keeps code fences and tables atomic, and prefixes chunks with their section path |
+| **mmRAG**: Xu et al., arXiv:2505.11180 (2025) | Evaluate routing, retrieval and generation separately rather than end-to-end only; pair BM25 with dense BGE embeddings | Separate Recall@5, citation-accuracy and refusal-accuracy metrics in `evals/`; FTS5 BM25 fused with BGE dense search |
+| **Multimodal-RAG-Survey**: github.com/llm-lab-org/Multimodal-RAG-Survey | Layout-aware chunking for complex technical documents | Heading-aware chunks, atomic code fences, row-wise table linearization in `ingest/chunk.py` |
 
-Cross-source conflict resolution, also covered by the survey, is not yet implemented.
+Not yet implemented: cross-source conflict resolution, and a larger real-world corpus to stress retrieval recall.
