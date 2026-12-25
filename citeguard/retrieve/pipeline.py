@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import math
+import os
 import re
 import sqlite3
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from citeguard.config import SETTINGS, Settings, approx_tokens
@@ -47,15 +49,46 @@ def cap_context(hits: list[Hit], budget: int) -> list[Hit]:
     return out or hits[:1]  # always keep the best chunk
 
 
+EmbedFn = Callable[[list[str]], list[list[float]]]
+RerankFn = Callable[[str, list[str]], list[float]]  # -> relevance probabilities in [0, 1]
+
+
+def _ort_threads() -> int | None:
+    """CG_ORT_THREADS caps ONNX Runtime threads: fewer threads, smaller per-thread arenas, less RAM."""
+    return int(v) if (v := os.getenv("CG_ORT_THREADS")) else None
+
+
+def load_embedder(name: str, backend: str = SETTINGS.backend) -> EmbedFn:
+    if backend == "onnx":  # fastembed + onnxruntime: no torch, fits a 512 MB instance
+        from fastembed import TextEmbedding
+        m = TextEmbedding(name, cache_dir=os.getenv("FASTEMBED_CACHE_PATH"), threads=_ort_threads())
+        return lambda texts: [v.tolist() for v in m.embed(texts)]
+    from sentence_transformers import SentenceTransformer
+    st = SentenceTransformer(name)
+    return lambda texts: st.encode(texts, normalize_embeddings=True, batch_size=32).tolist()
+
+
+def load_reranker(name: str, backend: str = SETTINGS.backend) -> RerankFn:
+    if backend == "onnx":  # fastembed returns raw logits
+        from fastembed.rerank.cross_encoder import TextCrossEncoder
+        m = TextCrossEncoder(name, cache_dir=os.getenv("FASTEMBED_CACHE_PATH"), threads=_ort_threads())
+        return lambda q, docs: [1 / (1 + math.exp(-float(z))) for z in m.rerank(q, docs)]
+    # sentence-transformers already defaults to a sigmoid for 1-label models; pin it explicitly so it is
+    # applied exactly once (applying a second one squashes every score into [0.5, 0.73]).
+    import torch
+    from sentence_transformers import CrossEncoder
+    ce = CrossEncoder(name, max_length=512, activation_fn=torch.nn.Sigmoid())
+    return lambda q, docs: [float(p) for p in ce.predict([(q, d) for d in docs])]
+
+
 class Retriever:
     def __init__(self, db: sqlite3.Connection, s: Settings = SETTINGS) -> None:
         from qdrant_client import QdrantClient
-        from sentence_transformers import CrossEncoder, SentenceTransformer
 
         self.db, self.s = db, s
         self.qd = QdrantClient(path=s.qdrant_path)
-        self.emb = SentenceTransformer(s.embed_model)
-        self.rerank = CrossEncoder(s.rerank_model, max_length=512)
+        self.embed = load_embedder(s.embed_model, s.backend)
+        self.rerank = load_reranker(s.rerank_model, s.backend)
 
     def bm25(self, q: str, k: int) -> list[str]:
         if not (m := fts_query(q)):
@@ -65,7 +98,7 @@ class Retriever:
 
     def dense(self, q: str, k: int) -> list[str]:
         prefix = BGE_QUERY_PREFIX if "v1.5" in self.s.embed_model else ""  # bge-m3 takes no instruction
-        vec = self.emb.encode(prefix + q, normalize_embeddings=True).tolist()
+        vec = self.embed([prefix + q])[0]
         return [p.payload["chunk_id"] for p in self.qd.query_points(self.s.collection, query=vec, limit=k).points]
 
     def texts(self, ids: list[str]) -> dict[str, str]:
@@ -77,9 +110,8 @@ class Retriever:
         if not fused:
             return Retrieval([], True, 0.0)
         text = self.texts(fused)
-        logits = self.rerank.predict([(q, text[c]) for c in fused])
-        hits = sorted((Hit(c, text[c], 1 / (1 + math.exp(-float(z)))) for c, z in zip(fused, logits)),
-                      key=lambda h: h.score, reverse=True)
+        probs = self.rerank(q, [text[c] for c in fused])
+        hits = sorted((Hit(c, text[c], float(p)) for c, p in zip(fused, probs)), key=lambda h: h.score, reverse=True)
         top = hits[0].score
         return Retrieval(cap_context(hits[: self.s.top_k], self.s.max_context_tokens), top < self.s.refuse_below, top)
 

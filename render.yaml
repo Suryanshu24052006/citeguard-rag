@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: citeguard-rag
+    runtime: docker
+    plan: free              # lite ONNX build peaks ~410 MB, inside the 512 MB free tier
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: GROQ_API_KEY
+        sync: false         # set in the Render dashboard; without it the app uses the offline generator

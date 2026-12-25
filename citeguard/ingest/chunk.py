@@ -42,7 +42,18 @@ def _blocks(lines: list[str]) -> list[str]:
         buf.append(line)
     if buf:
         blocks.append("\n".join(buf))
-    return blocks
+    return [linearize_table(b) if b.lstrip().startswith("|") else b for b in blocks]
+
+
+def linearize_table(block: str) -> str:
+    """Rewrite a Markdown table as one 'Header: value; ...' sentence per row. Cross-encoders and BM25
+    read pipe-grid syntax poorly; the row form keeps header-value pairing and is still quotable."""
+    rows = [[c.strip() for c in l.strip().strip("|").split("|")] for l in block.splitlines()]
+    rows = [r for r in rows if not all(re.fullmatch(r":?-+:?", c) for c in r if c)]  # drop |---| rule
+    if len(rows) < 2:
+        return block
+    head, body = rows[0], rows[1:]
+    return "\n".join("; ".join(f"{h}: {v}" for h, v in zip(head, r)) + "." for r in body)
 
 
 def chunk_markdown(doc_id: str, text: str, max_tokens: int = SETTINGS.chunk_max_tokens) -> list[Chunk]:

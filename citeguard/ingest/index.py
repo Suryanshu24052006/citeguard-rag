@@ -39,16 +39,16 @@ def write_sqlite(db: sqlite3.Connection, chunks: list[Chunk]) -> None:
 
 def write_qdrant(chunks: list[Chunk], s: Settings = SETTINGS) -> None:
     from qdrant_client import QdrantClient, models
-    from sentence_transformers import SentenceTransformer
 
-    emb = SentenceTransformer(s.embed_model)
-    vecs = emb.encode([c.text for c in chunks], normalize_embeddings=True, batch_size=32)
+    from citeguard.retrieve.pipeline import load_embedder
+
+    vecs = load_embedder(s.embed_model, s.backend)([c.text for c in chunks])
     qd = QdrantClient(path=s.qdrant_path)
     if qd.collection_exists(s.collection):
         qd.delete_collection(s.collection)
-    qd.create_collection(s.collection, vectors_config=models.VectorParams(size=vecs.shape[1], distance=models.Distance.COSINE))
+    qd.create_collection(s.collection, vectors_config=models.VectorParams(size=len(vecs[0]), distance=models.Distance.COSINE))
     qd.upsert(s.collection, points=[
-        models.PointStruct(id=str(uuid.uuid5(uuid.NAMESPACE_URL, c.chunk_id)), vector=v.tolist(), payload={"chunk_id": c.chunk_id})
+        models.PointStruct(id=str(uuid.uuid5(uuid.NAMESPACE_URL, c.chunk_id)), vector=v, payload={"chunk_id": c.chunk_id})
         for c, v in zip(chunks, vecs)
     ])
     qd.close()

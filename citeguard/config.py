@@ -25,6 +25,7 @@ class Settings:
     db_path: str = os.getenv("CG_DB", "data/citeguard.sqlite")
     qdrant_path: str = os.getenv("CG_QDRANT", "data/qdrant")
     collection: str = "chunks"
+    backend: str = os.getenv("CG_BACKEND", "torch")  # "torch" (sentence-transformers) | "onnx" (fastembed, low RAM)
     embed_model: str = os.getenv("CG_EMBED", "BAAI/bge-large-en-v1.5")      # 335M, 1024-d
     rerank_model: str = os.getenv("CG_RERANK", "BAAI/bge-reranker-v2-m3")   # 568M cross-encoder
     llm_model: str = os.getenv("CG_LLM", "openai/gpt-oss-120b")             # strict JSON-schema decoding on Groq
@@ -32,7 +33,7 @@ class Settings:
     candidates: int = 20          # per-retriever depth before RRF
     rrf_k: int = 60               # standard RRF constant (Cormack et al., 2009)
     top_k: int = 5                # chunks sent to the LLM
-    refuse_below: float = 0.35    # sigmoid(reranker logit) of best chunk
+    refuse_below: float = float(os.getenv("CG_REFUSE", "0.47"))  # best chunk prob; tune per reranker with evals
     max_context_tokens: int = 1500
     max_output_tokens: int = 1024  # gpt-oss reasoning tokens count against this budget
     chunk_max_tokens: int = 350

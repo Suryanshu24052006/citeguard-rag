@@ -8,11 +8,12 @@ dependencies = [
   "pydantic>=2.7",
   "rapidfuzz>=3.9",
   "qdrant-client>=1.12",
-  "sentence-transformers>=3.0",
   "groq>=0.11",
 ]
 
 [project.optional-dependencies]
+torch = ["sentence-transformers>=4.0"]   # full models (bge-large, bge-reranker-v2-m3); ~4 GB RAM
+onnx = ["fastembed>=0.6"]                # lite models via onnxruntime; fits a 512 MB instance
 dev = ["pytest>=8", "httpx>=0.27"]
 
 [tool.setuptools.packages.find]

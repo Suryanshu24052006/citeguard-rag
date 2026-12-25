@@ -22,7 +22,7 @@ def test_chunker_keeps_code_fence_and_table_atomic():
     chunks = chunk_markdown("doc", md, max_tokens=10)  # tiny budget forces splitting
     joined = [c.text for c in chunks]
     assert any("# not a heading\nx = 1\n\ny = 2" in t for t in joined)  # fence intact, '#' not treated as heading
-    assert any("| k | v |\n|---|---|\n| a | 1 |" in t for t in joined)
+    assert any("k: a; v: 1." in t for t in joined)  # table kept whole, linearized row-wise
     assert all(c.section == "A > B" for c in chunks)
 
 

@@ -25,7 +25,7 @@ def main() -> None:
     from citeguard.api.service import CiteGuard
     from citeguard.ingest.chunk import chunk_markdown
     from citeguard.ingest.index import connect, write_qdrant, write_sqlite
-    from citeguard.retrieve.pipeline import Retriever
+    from citeguard.retrieve.pipeline import Retriever, load_reranker
     from evals.run_eval import GOLDEN, Row, score, threshold_sweep
 
     chunks = [c for p in sorted(Path("data/corpus").glob("*.md"))
@@ -45,8 +45,7 @@ def main() -> None:
             if retr is None:
                 retr = Retriever(db, s)
             else:  # reuse embedder + Qdrant handle, swap only the cross-encoder
-                from sentence_transformers import CrossEncoder
-                retr.s, retr.rerank = s, CrossEncoder(rr, max_length=512)
+                retr.s, retr.rerank = s, load_reranker(rr, s.backend)
             retrievals = {g["id"]: retr.search(g["question"]) for g in golden}  # retrieval is LLM-independent
             for llm in llms:
                 s_llm = replace(s, llm_model=llm if llm != "extractive" else s.llm_model)
