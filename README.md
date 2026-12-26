@@ -1,63 +1,90 @@
-# CiteGuard RAG
+<p align="center"><img src="docs/banner.png" alt="CiteGuard: answers with an exact quote, or no answer" width="100%"></p>
 
-**Question answering over technical docs that cites its sources word for word, or refuses.**
+<p align="center">
+  <a href="https://citeguard-rag-xjrp.onrender.com"><b>Try the live demo</b></a> ·
+  <a href="#use-it-on-your-docs">Use it on your docs</a> ·
+  <a href="https://citeguard-rag-xjrp.onrender.com/docs">API docs</a> ·
+  <a href="evals/live_results.md">Live test report</a>
+</p>
 
 [![CI](https://github.com/Suryanshu24052006/citeguard-rag/actions/workflows/ci.yml/badge.svg)](https://github.com/Suryanshu24052006/citeguard-rag/actions/workflows/ci.yml)
-[![Live demo](https://img.shields.io/badge/demo-live-brightgreen)](https://citeguard-rag-xjrp.onrender.com)
 ![Python](https://img.shields.io/badge/python-3.11+-blue)
-![FastAPI](https://img.shields.io/badge/FastAPI-009688)
 [![License: MIT](https://img.shields.io/badge/license-MIT-yellow)](LICENSE)
 
-**▶ Live demo: [citeguard-rag-xjrp.onrender.com](https://citeguard-rag-xjrp.onrender.com)** · [API docs](https://citeguard-rag-xjrp.onrender.com/docs) · [Live test report](evals/live_results.md)
+# CiteGuard RAG
 
-<sub>Hosted on Render's free tier: the first request after 15 idle minutes takes ~1 minute while the instance wakes up.</sub>
+Most RAG demos will answer anything, with citations that may not say what the answer claims. CiteGuard makes two guarantees, both enforced in code rather than in a prompt:
 
-| Answers carry verified quotes | Unsupported questions are refused before any LLM call |
+1. **Every quote shown is exact.** It must match the passage it cites, ignoring only spacing, capitals and quote style. Any number in the answer must also appear in a quote. If no quote survives, the answer is withheld.
+2. **Unsupported questions are refused early.** If no passage scores above a relevance cutoff, no language model is called.
+
+![An answer with its quote highlighted in the source passage](docs/demo-answer.png)
+
+| Ask about your own document | See why a question was refused |
 |---|---|
-| ![Answer with verified citation](docs/demo-answer.jpg) | ![Refusal](docs/demo-refusal.png) |
+| ![Asking about a pasted returns policy, in dark mode](docs/demo-own-document.png) | ![A refusal with passage scores below the cutoff](docs/demo-refusal.png) |
 
-## Why it exists
+<sub>The demo runs on Render's free tier: the first request after 15 idle minutes takes about a minute while it wakes up.</sub>
 
-Most RAG demos will confidently answer anything, with citations that may not actually say what the answer claims. CiteGuard makes two guarantees, both enforced in code rather than in a prompt:
+## Use it on your docs
 
-1. **Every citation shown is verbatim.** Each quote is fuzzy-matched against the exact chunk it cites. A citation that fails is dropped; if none survive, the answer is withheld.
-2. **Out-of-scope questions are refused deterministically.** A cross-encoder relevance gate runs *before* generation, so off-topic questions cost zero LLM tokens and cannot be hallucinated.
+**One document, no setup.** Open the [demo](https://citeguard-rag-xjrp.onrender.com), choose **Your document**, and paste text or open a `.md` or `.txt` file (up to 20,000 characters). Or call the API:
+
+```bash
+curl https://citeguard-rag-xjrp.onrender.com/ask-document \
+  -H "Content-Type: application/json" \
+  -d '{"question": "What is the refund window?", "document": "# Refunds\nThe refund window is 45 days from delivery."}'
+```
+
+CiteGuard doesn't store or log the document or the question. If the server has a Groq key, the most relevant passages are sent to Groq to write the answer.
+
+**A folder of docs.** Follow the [quickstart](#quickstart) and point the indexer at your Markdown files:
+
+```bash
+python -m citeguard.ingest.index path/to/your/docs
+```
+
+The refusal cutoff was tuned on the sample docs. For your own, write a few questions in `evals/golden.jsonl` and run `python -m evals.run_eval` to choose one.
 
 ## Results
 
 Measured on a 25-question golden set (20 answerable, each labelled with its gold doc section, plus 5 out of scope), comparing against a naive RAG baseline (dense top-5 only: no BM25, reranker, gate or verification).
 
-| Metric | Baseline | CiteGuard | Deployed (live, over HTTP) |
+| Metric | Baseline | CiteGuard | Deployed v1.0.0 (live, over HTTP) |
 |---|---|---|---|
 | Refusal accuracy | 80% | **96%** | **96%** |
 | Citation accuracy | 95% | **100%** | **100%** |
-| Prompt tokens / query | 559 | **477 (−15%)** | 477 |
+| Prompt tokens / query | 576 | **491 (−15%)** | 477 |
 | Latency p50 | – | 0.4 s (laptop) | 4.0 s (free 0.1-CPU tier) |
+
+Measured with the offline extractive generator, which copies its answer from the docs. Accuracy with the Groq model under the stricter citation check has not been measured yet.
 
 Numbers are for the free-tier lite models (`bge-small-en-v1.5` + `ms-marco-MiniLM-L-6-v2`). With the full models (`bge-large-en-v1.5` + `bge-reranker-v2-m3`) the refusal gate separates **all 25** questions. Full per-question results: [evals/live_results.md](evals/live_results.md).
 
-*Honest caveats:* the sample corpus is small (16 chunks), so Recall@5 is saturated at 100% for both systems. The one live miss is "Does Ferrule support message priorities?", which the small reranker scores as relevant (0.93).
+*Honest caveats:* the sample corpus is small (16 chunks), so Recall@5 is saturated at 100% for both systems. The one live miss is "Does Ferrule support message priorities?", which the small reranker scores as relevant (0.93). The checks catch altered quotes and unsupported digits, not every wrong claim: a number written as a word, or a true quote that is misread, can still get through.
 
-## Architecture
+## How it works
 
+```mermaid
+flowchart TD
+    Q[Question] --> C{Cached?}
+    C -- yes --> A
+    C -- no --> K[Keyword search<br/>SQLite FTS5 BM25]
+    C -- no --> D[Meaning search<br/>Qdrant + BGE]
+    K --> F[Rank fusion]
+    D --> F
+    F --> R[Cross-encoder scores each passage]
+    R --> G{Best score above cutoff?}
+    G -- no --> X[Refuse, 0 tokens]
+    G -- yes --> L[LLM drafts answer and quotes as strict JSON]
+    L --> V{Quotes exact and<br/>numbers supported?}
+    V -- no --> X2[Refuse]
+    V -- yes --> A[Answer with citations]
 ```
-question ─► SQLite cache hit? ───────────────────────────────────────► cached answer
-               │ miss
-               ├─► SQLite FTS5 BM25 (top 20) ─┐
-               └─► Qdrant dense BGE (top 20) ─┴─► Reciprocal Rank Fusion ─► cross-encoder rerank
-                                                                                │
-                                         best relevance < threshold ? ──────────┴──► REFUSE (0 tokens)
-                                                                                │
-                                                top 5 chunks, ≤ 1,500 context tokens
-                                                                                │
-                                           Groq LLM, strict JSON-schema output
-                                                                                │
-                            Pydantic parse ─► each quote must match its cited chunk (rapidfuzz ≥ 90)
-                                                                                │
-                                         no verified citation ? ──► REFUSE ─────┴──► answer + citations
-```
 
-**Stack:** Python 3.11 · FastAPI · Pydantic v2 · SQLite FTS5 · Qdrant (local) · BGE embeddings · cross-encoder rerankers (sentence-transformers or ONNX via fastembed) · Groq (`gpt-oss-120b`) · rapidfuzz · pytest · Docker · GitHub Actions · Render
+For a document you supply, keyword search picks up to 8 passages in memory and the rest of the path is the same, without the cache.
+
+**Stack:** Python 3.11 · FastAPI · Pydantic v2 · SQLite FTS5 · Qdrant (local) · BGE embeddings · cross-encoder rerankers (sentence-transformers or ONNX via fastembed) · Groq (`gpt-oss-120b`) · pytest · Docker · GitHub Actions · Render
 
 ## Engineering highlights
 
@@ -65,8 +92,10 @@ question ─► SQLite cache hit? ───────────────�
 - **Layout-aware chunking.** Chunks follow the heading hierarchy, code fences are never split, and Markdown tables are rewritten row by row as `Column: value` text. That last change raised the reranker score of a table-only answer from 0.001 to 0.80.
 - **Data-driven refusal threshold.** The eval reports refusal accuracy at each candidate cutoff, so the threshold is chosen from the measured score gap between answerable and out-of-scope questions, per reranker.
 - **Found and fixed a silent scoring bug.** The cross-encoder library already applied a sigmoid; applying a second one squashed every score into 0.50–0.73 and quietly disabled the refusal gate. It surfaced because the per-question scores clustered at exactly sigmoid(0) and sigmoid(1).
+- **Found and fixed a citation loophole.** Fuzzy matching at 90% accepted "retained for 90 days" as a quote of "retained for 14 days". Quotes must now match exactly, and tests cover changed numbers, added words and quotes cut inside a number.
+- **Stress tested, then fixed.** With 20 simultaneous users, memory reached 842 MB, over the free tier's 512 MB, and a shared SQLite connection could fail under load. Models now run one question at a time behind a short queue, and database access is guarded. The same test then handled 7,336 requests with no failures at a 424 MB peak on a laptop; 65% of them got a quick "busy, try again" (HTTP 503) by design.
 - **Two deployment profiles.** `torch` runs the full models (~4 GB RAM). `onnx` swaps PyTorch for ONNX Runtime and runs in a measured **411 MB peak**, which fits a free 512 MB instance.
-- **Deterministic and testable.** The verifier, gate and cache are pure logic covered by 14 unit tests that run in about 1 s in CI, with no model downloads.
+- **Deterministic and testable.** The verifier, gate and cache are pure logic covered by 31 unit tests that run in seconds, with no model downloads.
 - **Cost controls.** 1,500-token context cap, pre-LLM refusal, and a SQLite cache keyed on the normalized question plus a fingerprint of all settings, so any config change invalidates stale answers.
 
 ## Testing
@@ -75,7 +104,7 @@ Three layers, each runnable on its own:
 
 | Layer | What it checks | How |
 |---|---|---|
-| **Unit tests** (14, ~1 s, run in CI) | Chunker keeps code and tables whole · golden labels match the corpus · RRF, FTS5 query escaping and token cap · verifier accepts verbatim quotes and rejects fabricated, too-short, wrong-chunk and schema-invalid ones · low-score questions refuse with **zero** LLM calls · cache hits skip retrieval and the LLM · metric definitions | `pytest` |
+| **Unit tests** (31, run in CI) | Chunker keeps code and tables whole · golden labels match the corpus · RRF, FTS5 query escaping and token cap · verifier accepts verbatim quotes and rejects altered, too-short, wrong-chunk and schema-invalid ones · low-score questions refuse with **zero** LLM calls · cache hits skip retrieval and the LLM · supplied documents are never stored · HTTP limits · one model run at a time, 503 when the queue is full · metric definitions | `pytest` |
 | **Offline eval** | Baseline vs CiteGuard on the 25-question golden set; refusal accuracy at each candidate threshold | `python -m evals.run_eval` |
 | **Live black-box test** | The deployed service over HTTP: accuracy, latency p50/p95, tokens | `python -m evals.live_test <url>` → [report](evals/live_results.md) |
 
@@ -87,7 +116,7 @@ python -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\a
 pip install -e ".[onnx,dev]"                           # or ".[torch,dev]" for the full models
 cp .env.example .env                                   # optional: add GROQ_API_KEY
 
-pytest                                                 # 14 unit tests
+pytest                                                 # 31 unit tests
 python -m citeguard.ingest.index data/corpus           # build BM25 + vector indexes
 uvicorn citeguard.api.main:app --reload                # demo at http://127.0.0.1:8000
 ```
@@ -112,7 +141,8 @@ citeguard/
   verify/citations.py    # Pydantic contract + deterministic citation verifier
   api/generate.py        # Groq generator | offline extractive generator
   api/service.py         # cache → retrieve → gate → generate → verify → log
-  api/main.py            # FastAPI: demo page, POST /ask, GET /healthz
+  api/main.py            # FastAPI: POST /ask, POST /ask-document, GET /healthz
+  api/static/index.html  # demo page
 evals/                   # golden set, offline eval, model sweep, live HTTP test
 data/corpus/             # sample docs for a fictional message broker ("Ferrule")
 tests/                   # unit tests (run in CI)
