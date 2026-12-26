@@ -84,6 +84,10 @@ Also measured with the offline answerer. Numbers are for the free-tier lite mode
 
 ## How it works
 
+[![Animated 3D diagram of how CiteGuard works](docs/how-it-works-3d.webp)](https://suryanshu24052006.github.io/Suryanshu24052006/#citeguard)
+
+<sub>Click the diagram to rotate it in 3D.</sub>
+
 ```mermaid
 flowchart TD
     Q[Question] --> C{Cached?}
