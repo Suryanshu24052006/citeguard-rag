@@ -7,7 +7,7 @@ import time
 from dataclasses import dataclass
 
 MAX_PDF_PAGES = 200
-MAX_UNPACKED = 4_000_000  # bytes per compressed stream; real pages are far smaller, "zip bomb" pages are not
+MAX_UNPACKED = 1_000_000  # bytes per compressed stream; real pages are far smaller, "zip bomb" pages are not
 
 
 class PdfError(ValueError):
@@ -19,6 +19,7 @@ class PdfText:
     text: str
     pages_read: int
     pages_total: int
+    pages_failed: int = 0  # among pages_read: damaged, or too large once unpacked
 
 
 def join_lines(raw: str) -> str:
@@ -67,7 +68,7 @@ def _read(data: bytes, max_chars: int | None, max_seconds: float | None) -> PdfT
         raise PdfError("This file couldn't be read as a PDF.") from e
 
     parts: list[str] = []
-    size = read = 0
+    size = read = failed = 0
     for n in range(min(total, MAX_PDF_PAGES)):
         if max_seconds is not None and time.monotonic() - t0 > max_seconds:
             break
@@ -75,6 +76,7 @@ def _read(data: bytes, max_chars: int | None, max_seconds: float | None) -> PdfT
             body = join_lines(reader.pages[n].extract_text() or "")
         except Exception:
             body = ""  # one broken page shouldn't lose the rest
+            failed += 1
         # A leading space stops a printed "# comment" from being parsed as a Markdown heading.
         part = f"# Page {n + 1}\n\n" + re.sub(r"(?m)^#", " #", body) if body else ""
         if max_chars is not None and size + len(part) + 2 > max_chars:
@@ -86,5 +88,7 @@ def _read(data: bytes, max_chars: int | None, max_seconds: float | None) -> PdfT
     if not parts:
         if read < min(total, MAX_PDF_PAGES):
             raise PdfError("This PDF is too large to read here.")
+        if failed:
+            raise PdfError("The pages of this PDF are damaged or too complex to read here.")
         raise PdfError("No text found. If this PDF is a scan, run text recognition (OCR) on it first.")
-    return PdfText("\n\n".join(parts), read, total)
+    return PdfText("\n\n".join(parts), read, total, failed)

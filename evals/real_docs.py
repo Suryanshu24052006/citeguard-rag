@@ -1,10 +1,11 @@
-"""CiteGuard on real documentation: 100 questions about the FastAPI tutorial and deployment docs.
+"""CiteGuard on real documentation: 165 questions about the FastAPI tutorial and deployment docs.
 
   python -m evals.real_docs                      # fetch, index, evaluate (several minutes on a laptop)
   GROQ_API_KEY=... python -m evals.real_docs --generator groq
 
 Each answerable question has an `expect` pattern: the fact a correct answer must quote. That is stricter than
-"cites the right section". The docs are fetched at a fixed commit, not stored in this repo.
+"cites the right section". Questions belong to a set: `tuning` was used to choose the offline answerer's
+settings, `held-out` and `fresh` were not (`fresh` was written later, on other pages). The docs are fetched at a fixed commit, not stored in this repo.
 """
 from __future__ import annotations
 
@@ -57,7 +58,7 @@ def main() -> None:
     text = {c.chunk_id: normalize(c.text) for c in chunks}
     for g in golden:  # a label nothing can satisfy would silently count against every system
         if g["answerable"]:
-            assert any(cid.startswith(g["doc"] + "::") and re.search(g["expect"], t) for cid, t in text.items()), g["id"]
+            assert any(cid.startswith(g["doc"] + "::") and re.search(g["expect"], t) for cid, t in text.items()), g
 
     db = connect()
     have = {r[0]: r[1] for r in db.execute("SELECT chunk_id, text FROM chunks")}
@@ -85,51 +86,56 @@ def main() -> None:
         if i % 10 == 0:
             print(f"{i + 1}/{len(golden)}", flush=True)
 
-    gen = GroqGenerator() if generator == "groq" else ExtractiveGenerator()
-    cg = CiteGuard(db, retriever, gen)
+    naive = GroqGenerator() if generator == "groq" else ExtractiveGenerator()
+    systems = {"CiteGuard": CiteGuard(db, retriever, naive if generator == "groq" else ExtractiveGenerator(retriever.rerank))}
+    if generator == "extractive":  # the answerer used up to v1.1: the sentence sharing most words with the question
+        systems = {"CiteGuard, word overlap": CiteGuard(db, retriever, naive), **systems}
     raw_text = {c.chunk_id: c.text for c in chunks}
     rows = []
     for g in golden:
         c, q = cache[g["question"]], g["question"]
-        fact = lambda quotes: any(re.search(g["expect"], normalize(x)) for x in quotes) if g["answerable"] else False
+        fact = lambda quotes: g["answerable"] and any(re.search(g["expect"], normalize(x)) for x in quotes)
         found = lambda ids: g["answerable"] and any(re.search(g["expect"], text[i]) for i in ids)
-        hits = [Hit(i, raw_text[i], p) for i, p in c["hits"]]
-        a = cg.answer_from(q, Retrieval(hits, c["top"] < s.refuse_below, c["top"]))
         base_hits = [Hit(i, raw_text[i], 0.0) for i in c["base"]]
-        raw, _ = gen.generate(q, base_hits)
         try:
-            b = LLMAnswer.model_validate_json(raw)
+            b = LLMAnswer.model_validate_json(naive.generate(q, base_hits)[0])
             good = [x.quote for x in b.citations if x.chunk_id in raw_text and quote_ok(x.quote, raw_text[x.chunk_id])]
-            base = (b.refused, fact(good))
+            out = {"Baseline": (b.refused, fact(good), found(c["base"]))}
         except ValueError:
-            base = (False, False)
-        rows.append({"g": g, "top": c["top"], "ms": c["ms"], "cg": (a.refused, fact([x.quote for x in a.citations])),
-                     "base": base, "found_cg": found([h.chunk_id for h in hits]), "found_base": found(c["base"]),
-                     "answer": a.answer, "reason": a.reason})
+            out = {"Baseline": (False, False, found(c["base"]))}
+        hits = [Hit(i, raw_text[i], p) for i, p in c["hits"]]
+        for name, cg in systems.items():
+            a = cg.answer_from(q, Retrieval(hits, c["top"] < s.refuse_below, c["top"]))
+            out[name] = (a.refused, fact([x.quote for x in a.citations]), found([h.chunk_id for h in hits]))
+        rows.append({"g": g, "top": c["top"], "ms": c["ms"], **out})
 
-    yes, no = [r for r in rows if r["g"]["answerable"]], [r for r in rows if not r["g"]["answerable"]]
-    pct = lambda xs: f"{mean(xs):.0%}"
-    table = [
-        ("Passage with the fact is in the top 5", pct(r["found_base"] for r in yes), pct(r["found_cg"] for r in yes)),
-        ("Answer quotes the expected fact", pct(r["base"][1] for r in yes), pct(r["cg"][1] for r in yes)),
-        ("Answerable questions refused", pct(r["base"][0] for r in yes), pct(r["cg"][0] for r in yes)),
-        ("Out-of-scope questions refused", pct(r["base"][0] for r in no), pct(r["cg"][0] for r in no)),
-    ]
+    names = ["Baseline", *systems]
+    lines = []
+    for part in ("fresh", "held-out", "tuning"):
+        yes = [r for r in rows if r["g"]["set"] == part and r["g"]["answerable"]]
+        no = [r for r in rows if r["g"]["set"] == part and not r["g"]["answerable"]]
+        lines += [f"\n## {part.capitalize()} set: {len(yes)} answerable, {len(no)} out of scope\n",
+                  "| Metric | " + " | ".join(names) + " |", "|---" * (len(names) + 1) + "|"]
+        for label, col, group in (("Passage with the fact is in the top 5", 2, yes), ("Answer quotes the expected fact", 1, yes),
+                                  ("Answerable questions refused", 0, yes), ("Out-of-scope questions refused", 0, no)):
+            lines.append(f"| {label} | " + " | ".join(f"{mean(r[n][col] for r in group):.0%}" for n in names) + " |")
+    print("\n".join(lines))
+
     md = ["# FastAPI docs evaluation\n",
-          f"{len(yes)} answerable and {len(no)} out-of-scope questions over {len(chunks)} chunks from the FastAPI 0.168.5 "
-          f"tutorial and deployment docs. Generator: {generator}. Models: `{s.embed_model}`, `{s.rerank_model}`, cutoff {s.refuse_below}.\n",
-          "| Metric | Baseline | CiteGuard |", "|---|---|---|", *[f"| {a} | {b} | {c} |" for a, b, c in table], "",
+          f"{len(rows)} questions over {len(chunks)} chunks from the FastAPI 0.168.5 tutorial and deployment docs. "
+          f"Generator: {generator}. Models: `{s.embed_model}`, `{s.rerank_model}`, cutoff {s.refuse_below}. "
           f"Median search time: {median(r['ms'] for r in rows):.0f} ms on a laptop.\n",
-          "| ID | Question | Top score | Result |", "|---|---|---|---|"]
+          "The tuning set was used to choose the offline answerer's settings, so its score is optimistic. "
+          "The held-out and fresh sets were not; the fresh questions were written later, on other pages.",
+          *lines, "\n## Every question\n", "| ID | Set | Question | Top score | Result |", "|---|---|---|---|---|"]
     for r in rows:
-        refused, ok = r["cg"]
+        refused, ok, seen = r["CiteGuard"]
         result = ("✅ refused" if refused else "❌ answered") if not r["g"]["answerable"] else \
             "✅ correct fact" if ok else "❌ refused" if refused else \
-            "❌ wrong quote, right passage found" if r["found_cg"] else "❌ passage not found"
-        md.append(f"| {r['g']['id']} | {r['g']['question']} | {r['top']:.3f} | {result} |")
+            "❌ wrong quote, right passage found" if seen else "❌ passage not found"
+        md.append(f"| {r['g']['id']} | {r['g']['set']} | {r['g']['question']} | {r['top']:.3f} | {result} |")
     OUT.write_text("\n".join(md) + "\n", encoding="utf-8")
     (WORK / "rows.json").write_text(json.dumps(rows), encoding="utf-8")
-    print("\n".join(" | ".join(t) for t in table))
 
 
 if __name__ == "__main__":

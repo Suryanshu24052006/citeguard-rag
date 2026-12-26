@@ -1,100 +1,165 @@
-{"id": "f001", "question": "What three things make up an origin?", "answerable": true, "doc": "tutorial/cors", "expect": "combination of protocol"}
-{"id": "f002", "question": "Can I use the \"*\" wildcard for allowed origins when my frontend sends cookies?", "answerable": true, "doc": "tutorial/cors", "expect": "excluding everything that involves credentials"}
-{"id": "f003", "question": "Which class do I use to configure CORS?", "answerable": true, "doc": "tutorial/cors", "expect": "corsmiddleware"}
-{"id": "f004", "question": "What is a CORS preflight request?", "answerable": true, "doc": "tutorial/cors", "expect": "options. request with"}
-{"id": "f005", "question": "How do I serve static files from a directory?", "answerable": true, "doc": "tutorial/static-files", "expect": "using .staticfiles"}
-{"id": "f006", "question": "What does mounting an application mean?", "answerable": true, "doc": "tutorial/static-files", "expect": "adding a complete \"independent\" application"}
-{"id": "f007", "question": "Are routes from a mounted app included in the main app's OpenAPI docs?", "answerable": true, "doc": "tutorial/static-files", "expect": "won't include anything from the mounted"}
-{"id": "f008", "question": "When do background tasks run relative to the response?", "answerable": true, "doc": "tutorial/background-tasks", "expect": "after\\*? returning a response"}
-{"id": "f009", "question": "Which method registers a background task?", "answerable": true, "doc": "tutorial/background-tasks", "expect": "\\.add_task\\(\\)"}
-{"id": "f010", "question": "What should I use instead of BackgroundTasks for heavy computation in other processes?", "answerable": true, "doc": "tutorial/background-tasks", "expect": "celery"}
-{"id": "f011", "question": "Can a background task function be a normal def instead of async def?", "answerable": true, "doc": "tutorial/background-tasks", "expect": "async def. or normal .def"}
-{"id": "f012", "question": "What is a middleware?", "answerable": true, "doc": "tutorial/middleware", "expect": "function that works with every"}
-{"id": "f013", "question": "Which decorator creates a middleware?", "answerable": true, "doc": "tutorial/middleware", "expect": "@app\\.middleware\\(\"http\"\\)"}
-{"id": "f014", "question": "If I add several middlewares, which one is outermost?", "answerable": true, "doc": "tutorial/middleware", "expect": "last middleware added is the"}
-{"id": "f015", "question": "Why use perf_counter instead of time.time for measuring process time?", "answerable": true, "doc": "tutorial/middleware", "expect": "more precise"}
-{"id": "f016", "question": "Which package must be installed to receive uploaded files?", "answerable": true, "doc": "tutorial/request-files", "expect": "python-multipart"}
-{"id": "f017", "question": "What happens to an uploaded file larger than the in-memory limit with UploadFile?", "answerable": true, "doc": "tutorial/request-files", "expect": "stored (in|on) disk"}
-{"id": "f018", "question": "What encoding is used for forms that include files?", "answerable": true, "doc": "tutorial/request-files", "expect": "multipart/form-data"}
-{"id": "f019", "question": "Which UploadFile attribute holds the original file name?", "answerable": true, "doc": "tutorial/request-files", "expect": "original file name"}
-{"id": "f020", "question": "How do I make a file upload optional?", "answerable": true, "doc": "tutorial/request-files", "expect": "default value of .none"}
-{"id": "f021", "question": "Which parameter sets the HTTP status code of a response?", "answerable": true, "doc": "tutorial/response-status-code", "expect": "status_code"}
-{"id": "f022", "question": "What do status codes from 100 to 199 mean?", "answerable": true, "doc": "tutorial/response-status-code", "expect": "100 - 199.*information"}
-{"id": "f023", "question": "What does status code 201 mean?", "answerable": true, "doc": "tutorial/response-status-code", "expect": "201.*created"}
-{"id": "f024", "question": "What library performs the data validation under the hood?", "answerable": true, "doc": "tutorial/path-params", "expect": "pydantic"}
-{"id": "f025", "question": "Why must /users/me be declared before /users/{user_id}?", "answerable": true, "doc": "tutorial/path-params", "expect": "evaluated in order"}
-{"id": "f026", "question": "How do I restrict a path parameter to predefined values?", "answerable": true, "doc": "tutorial/path-params", "expect": "you can use a standard python"}
-{"id": "f027", "question": "At which URL is the ReDoc documentation?", "answerable": true, "doc": "tutorial/path-params", "expect": "/redoc"}
-{"id": "f028", "question": "How can a path parameter contain a file path with slashes?", "answerable": true, "doc": "tutorial/path-params", "expect": ":path"}
-{"id": "f029", "question": "How do I declare an optional query parameter?", "answerable": true, "doc": "tutorial/query-params", "expect": "setting their default to .none"}
-{"id": "f030", "question": "How do I make a query parameter required?", "answerable": true, "doc": "tutorial/query-params", "expect": "not declare any default value"}
-{"id": "f031", "question": "Which values are converted to False for a bool query parameter?", "answerable": true, "doc": "tutorial/query-params", "expect": ".off., and .no"}
-{"id": "f032", "question": "What character separates query parameters in a URL?", "answerable": true, "doc": "tutorial/query-params", "expect": "separated by .&"}
-{"id": "f033", "question": "How does FastAPI map a user_agent variable to the User-Agent header?", "answerable": true, "doc": "tutorial/header-params", "expect": "underscore.*to hyphen"}
-{"id": "f034", "question": "How do I disable the underscore to hyphen conversion for headers?", "answerable": true, "doc": "tutorial/header-params", "expect": "convert_underscores"}
-{"id": "f035", "question": "How are duplicate headers received?", "answerable": true, "doc": "tutorial/header-params", "expect": "as a python .list"}
-{"id": "f036", "question": "Which package must be installed to use TestClient?", "answerable": true, "doc": "tutorial/testing", "expect": "install .{0,3}httpx"}
-{"id": "f037", "question": "What prefix should test function names have?", "answerable": true, "doc": "tutorial/testing", "expect": "starts with .test_"}
-{"id": "f038", "question": "How do I pass a JSON body in a test request?", "answerable": true, "doc": "tutorial/testing", "expect": "json body"}
-{"id": "f039", "question": "How is a UUID represented in requests and responses?", "answerable": true, "doc": "tutorial/extra-data-types", "expect": "represented as a .str"}
-{"id": "f040", "question": "How is a datetime.timedelta represented in requests?", "answerable": true, "doc": "tutorial/extra-data-types", "expect": "total seconds"}
-{"id": "f041", "question": "How is a Decimal handled in requests and responses?", "answerable": true, "doc": "tutorial/extra-data-types", "expect": "same as a .float"}
-{"id": "f042", "question": "How is a frozenset treated in requests?", "answerable": true, "doc": "tutorial/extra-data-types", "expect": "same as a .set"}
-{"id": "f043", "question": "Which class do I inherit from to declare a request body model?", "answerable": true, "doc": "tutorial/body", "expect": "inherits from .basemodel"}
-{"id": "f044", "question": "Can I send a body with a GET request?", "answerable": true, "doc": "tutorial/body", "expect": "get. request"}
-{"id": "f045", "question": "How does FastAPI decide a parameter is a query parameter rather than a body?", "answerable": true, "doc": "tutorial/body", "expect": "singular type"}
-{"id": "f046", "question": "How do I return an HTTP error to the client?", "answerable": true, "doc": "tutorial/handling-errors", "expect": "raise"}
-{"id": "f047", "question": "Do I return or raise an HTTPException?", "answerable": true, "doc": "tutorial/handling-errors", "expect": "don't .return. it"}
-{"id": "f048", "question": "What exception is raised internally when a request contains invalid data?", "answerable": true, "doc": "tutorial/handling-errors", "expect": "requestvalidationerror"}
-{"id": "f049", "question": "How does FastAPI's HTTPException differ from Starlette's?", "answerable": true, "doc": "tutorial/handling-errors", "expect": "any json-able data"}
-{"id": "f050", "question": "What status code range means there was an error from the client?", "answerable": true, "doc": "tutorial/handling-errors", "expect": "400"}
-{"id": "f051", "question": "How do I disable the Swagger UI?", "answerable": true, "doc": "tutorial/metadata", "expect": "docs_url=none"}
-{"id": "f052", "question": "What is the default URL of the OpenAPI schema?", "answerable": true, "doc": "tutorial/metadata", "expect": "/openapi\\.json"}
-{"id": "f053", "question": "How do I disable the OpenAPI schema completely?", "answerable": true, "doc": "tutorial/metadata", "expect": "openapi_url=none"}
-{"id": "f054", "question": "What controls the order of tags in the docs UI?", "answerable": true, "doc": "tutorial/metadata", "expect": "order of each tag metadata"}
-{"id": "f055", "question": "Which class groups path operations across multiple files?", "answerable": true, "doc": "tutorial/bigger-applications", "expect": "apirouter"}
-{"id": "f056", "question": "What do two dots mean in a relative import?", "answerable": true, "doc": "tutorial/bigger-applications", "expect": "parent package"}
-{"id": "f057", "question": "Can I include one APIRouter in another?", "answerable": true, "doc": "tutorial/bigger-applications", "expect": "include an .apirouter. in another"}
-{"id": "f058", "question": "Is there a performance cost to including routers?", "answerable": true, "doc": "tutorial/bigger-applications", "expect": "performance"}
-{"id": "f059", "question": "Can the same router be included more than once?", "answerable": true, "doc": "tutorial/bigger-applications", "expect": "multiple times with the"}
-{"id": "f060", "question": "Which class does FastAPI inherit from?", "answerable": true, "doc": "tutorial/first-steps", "expect": "inherits directly from .starlette"}
-{"id": "f061", "question": "What is OpenAPI?", "answerable": true, "doc": "tutorial/first-steps", "expect": "openapi.*specification"}
-{"id": "f062", "question": "Which HTTP method is normally used to create data?", "answerable": true, "doc": "tutorial/first-steps", "expect": "post.: to create data"}
-{"id": "f063", "question": "What can a path operation function return?", "answerable": true, "doc": "tutorial/first-steps", "expect": "return a .dict"}
-{"id": "f064", "question": "If I set both a return type and response_model, which one wins?", "answerable": true, "doc": "tutorial/response-model", "expect": "will take priority"}
-{"id": "f065", "question": "How do I leave default values out of the response?", "answerable": true, "doc": "tutorial/response-model", "expect": "response_model_exclude_unset"}
-{"id": "f066", "question": "How do I turn off response model generation?", "answerable": true, "doc": "tutorial/response-model", "expect": "response_model=none"}
-{"id": "f067", "question": "Which package is needed for EmailStr?", "answerable": true, "doc": "tutorial/response-model", "expect": "email-validator"}
-{"id": "f068", "question": "What happens if I pass a list instead of a set to response_model_include?", "answerable": true, "doc": "tutorial/response-model", "expect": "convert it to a .set"}
-{"id": "f069", "question": "In which version was support for Annotated added?", "answerable": true, "doc": "tutorial/query-params-str-validations", "expect": "0\\.95\\.0"}
-{"id": "f070", "question": "How do I mark a query parameter as deprecated?", "answerable": true, "doc": "tutorial/query-params-str-validations", "expect": "deprecated=true"}
-{"id": "f071", "question": "How do I hide a query parameter from the OpenAPI schema?", "answerable": true, "doc": "tutorial/query-params-str-validations", "expect": "include_in_schema"}
-{"id": "f072", "question": "How do I use a query parameter name that isn't a valid Python name?", "answerable": true, "doc": "tutorial/query-params-str-validations", "expect": "alias"}
-{"id": "f073", "question": "Should I pin the version of Starlette?", "answerable": true, "doc": "deployment/versions", "expect": "shouldn't pin the version of"}
-{"id": "f074", "question": "What kind of changes are in a PATCH version?", "answerable": true, "doc": "deployment/versions", "expect": "bug fixes and non-breaking"}
-{"id": "f075", "question": "What test coverage does FastAPI keep?", "answerable": true, "doc": "deployment/versions", "expect": "100%"}
-{"id": "f076", "question": "How do I start multiple worker processes?", "answerable": true, "doc": "deployment/server-workers", "expect": "--workers"}
-{"id": "f077", "question": "How long before a certificate expires?", "answerable": true, "doc": "deployment/https", "expect": "3 months"}
-{"id": "f078", "question": "Which port does HTTPS use by default?", "answerable": true, "doc": "deployment/https", "expect": "port 443"}
-{"id": "f079", "question": "How can one server have several HTTPS certificates?", "answerable": true, "doc": "deployment/https", "expect": "sni"}
-{"id": "f080", "question": "Which production server comes with FastAPI?", "answerable": true, "doc": "deployment/manually", "expect": "production server, uvicorn"}
-{"id": "n01", "question": "How do I add a WebSocket endpoint?", "answerable": false}
-{"id": "n02", "question": "How do I mount a GraphQL API with Strawberry?", "answerable": false}
-{"id": "n03", "question": "What is the price of FastAPI Cloud per month?", "answerable": false}
-{"id": "n04", "question": "How do I connect FastAPI to MongoDB?", "answerable": false}
-{"id": "n05", "question": "How do I write a Django REST serializer?", "answerable": false}
-{"id": "n06", "question": "Who won the 2022 football World Cup?", "answerable": false}
-{"id": "n07", "question": "How do I deploy FastAPI to AWS Lambda with Mangum?", "answerable": false}
-{"id": "n08", "question": "Does FastAPI support gRPC?", "answerable": false}
-{"id": "n09", "question": "How do I set up rate limiting per user?", "answerable": false}
-{"id": "n10", "question": "How do I configure Celery beat schedules?", "answerable": false}
-{"id": "n11", "question": "What is the maximum number of routes an app can have?", "answerable": false}
-{"id": "n12", "question": "How do I upload a file to Amazon S3?", "answerable": false}
-{"id": "n13", "question": "How do I render Jinja2 templates?", "answerable": false}
-{"id": "n14", "question": "How do I create an Alembic migration?", "answerable": false}
-{"id": "n15", "question": "How do I send push notifications to iOS?", "answerable": false}
-{"id": "n16", "question": "What salary does a FastAPI developer earn?", "answerable": false}
-{"id": "n17", "question": "How do I use FastAPI with Flutter?", "answerable": false}
-{"id": "n18", "question": "How do I enable HTTP/3 in Uvicorn?", "answerable": false}
-{"id": "n19", "question": "How do I configure Kafka consumers?", "answerable": false}
-{"id": "n20", "question": "What is the default request timeout in seconds?", "answerable": false}
+{"id": "f001", "question": "What three things make up an origin?", "answerable": true, "doc": "tutorial/cors", "expect": "combination of protocol", "set": "held-out"}
+{"id": "f002", "question": "Can I use the \"*\" wildcard for allowed origins when my frontend sends cookies?", "answerable": true, "doc": "tutorial/cors", "expect": "excluding everything that involves credentials", "set": "tuning"}
+{"id": "f003", "question": "Which class do I use to configure CORS?", "answerable": true, "doc": "tutorial/cors", "expect": "corsmiddleware", "set": "held-out"}
+{"id": "f004", "question": "What is a CORS preflight request?", "answerable": true, "doc": "tutorial/cors", "expect": "options. request with", "set": "tuning"}
+{"id": "f005", "question": "How do I serve static files from a directory?", "answerable": true, "doc": "tutorial/static-files", "expect": "using .staticfiles", "set": "held-out"}
+{"id": "f006", "question": "What does mounting an application mean?", "answerable": true, "doc": "tutorial/static-files", "expect": "adding a complete \"independent\" application", "set": "tuning"}
+{"id": "f007", "question": "Are routes from a mounted app included in the main app's OpenAPI docs?", "answerable": true, "doc": "tutorial/static-files", "expect": "won't include anything from the mounted", "set": "held-out"}
+{"id": "f008", "question": "When do background tasks run relative to the response?", "answerable": true, "doc": "tutorial/background-tasks", "expect": "after\\*? returning a response", "set": "tuning"}
+{"id": "f009", "question": "Which method registers a background task?", "answerable": true, "doc": "tutorial/background-tasks", "expect": "\\.add_task\\(\\)", "set": "held-out"}
+{"id": "f010", "question": "What should I use instead of BackgroundTasks for heavy computation in other processes?", "answerable": true, "doc": "tutorial/background-tasks", "expect": "celery", "set": "tuning"}
+{"id": "f011", "question": "Can a background task function be a normal def instead of async def?", "answerable": true, "doc": "tutorial/background-tasks", "expect": "async def. or normal .def", "set": "held-out"}
+{"id": "f012", "question": "What is a middleware?", "answerable": true, "doc": "tutorial/middleware", "expect": "function that works with every", "set": "tuning"}
+{"id": "f013", "question": "Which decorator creates a middleware?", "answerable": true, "doc": "tutorial/middleware", "expect": "@app\\.middleware\\(\"http\"\\)", "set": "held-out"}
+{"id": "f014", "question": "If I add several middlewares, which one is outermost?", "answerable": true, "doc": "tutorial/middleware", "expect": "last middleware added is the", "set": "tuning"}
+{"id": "f015", "question": "Why use perf_counter instead of time.time for measuring process time?", "answerable": true, "doc": "tutorial/middleware", "expect": "more precise", "set": "held-out"}
+{"id": "f016", "question": "Which package must be installed to receive uploaded files?", "answerable": true, "doc": "tutorial/request-files", "expect": "python-multipart", "set": "tuning"}
+{"id": "f017", "question": "What happens to an uploaded file larger than the in-memory limit with UploadFile?", "answerable": true, "doc": "tutorial/request-files", "expect": "stored (in|on) disk", "set": "held-out"}
+{"id": "f018", "question": "What encoding is used for forms that include files?", "answerable": true, "doc": "tutorial/request-files", "expect": "multipart/form-data", "set": "tuning"}
+{"id": "f019", "question": "Which UploadFile attribute holds the original file name?", "answerable": true, "doc": "tutorial/request-files", "expect": "original file name", "set": "held-out"}
+{"id": "f020", "question": "How do I make a file upload optional?", "answerable": true, "doc": "tutorial/request-files", "expect": "default value of .none", "set": "tuning"}
+{"id": "f021", "question": "Which parameter sets the HTTP status code of a response?", "answerable": true, "doc": "tutorial/response-status-code", "expect": "status_code", "set": "held-out"}
+{"id": "f022", "question": "What do status codes from 100 to 199 mean?", "answerable": true, "doc": "tutorial/response-status-code", "expect": "100 - 199.*information", "set": "tuning"}
+{"id": "f023", "question": "What does status code 201 mean?", "answerable": true, "doc": "tutorial/response-status-code", "expect": "201.*created", "set": "held-out"}
+{"id": "f024", "question": "What library performs the data validation under the hood?", "answerable": true, "doc": "tutorial/path-params", "expect": "pydantic", "set": "tuning"}
+{"id": "f025", "question": "Why must /users/me be declared before /users/{user_id}?", "answerable": true, "doc": "tutorial/path-params", "expect": "evaluated in order", "set": "held-out"}
+{"id": "f026", "question": "How do I restrict a path parameter to predefined values?", "answerable": true, "doc": "tutorial/path-params", "expect": "you can use a standard python", "set": "tuning"}
+{"id": "f027", "question": "At which URL is the ReDoc documentation?", "answerable": true, "doc": "tutorial/path-params", "expect": "/redoc", "set": "held-out"}
+{"id": "f028", "question": "How can a path parameter contain a file path with slashes?", "answerable": true, "doc": "tutorial/path-params", "expect": ":path", "set": "tuning"}
+{"id": "f029", "question": "How do I declare an optional query parameter?", "answerable": true, "doc": "tutorial/query-params", "expect": "setting their default to .none", "set": "held-out"}
+{"id": "f030", "question": "How do I make a query parameter required?", "answerable": true, "doc": "tutorial/query-params", "expect": "not declare any default value", "set": "tuning"}
+{"id": "f031", "question": "Which values are converted to False for a bool query parameter?", "answerable": true, "doc": "tutorial/query-params", "expect": ".off., and .no", "set": "held-out"}
+{"id": "f032", "question": "What character separates query parameters in a URL?", "answerable": true, "doc": "tutorial/query-params", "expect": "separated by .&", "set": "tuning"}
+{"id": "f033", "question": "How does FastAPI map a user_agent variable to the User-Agent header?", "answerable": true, "doc": "tutorial/header-params", "expect": "underscore.*to hyphen", "set": "held-out"}
+{"id": "f034", "question": "How do I disable the underscore to hyphen conversion for headers?", "answerable": true, "doc": "tutorial/header-params", "expect": "convert_underscores", "set": "tuning"}
+{"id": "f035", "question": "How are duplicate headers received?", "answerable": true, "doc": "tutorial/header-params", "expect": "as a python .list", "set": "held-out"}
+{"id": "f036", "question": "Which package must be installed to use TestClient?", "answerable": true, "doc": "tutorial/testing", "expect": "install .{0,3}httpx", "set": "tuning"}
+{"id": "f037", "question": "What prefix should test function names have?", "answerable": true, "doc": "tutorial/testing", "expect": "starts with .test_", "set": "held-out"}
+{"id": "f038", "question": "How do I pass a JSON body in a test request?", "answerable": true, "doc": "tutorial/testing", "expect": "json body", "set": "tuning"}
+{"id": "f039", "question": "How is a UUID represented in requests and responses?", "answerable": true, "doc": "tutorial/extra-data-types", "expect": "represented as a .str", "set": "held-out"}
+{"id": "f040", "question": "How is a datetime.timedelta represented in requests?", "answerable": true, "doc": "tutorial/extra-data-types", "expect": "total seconds", "set": "tuning"}
+{"id": "f041", "question": "How is a Decimal handled in requests and responses?", "answerable": true, "doc": "tutorial/extra-data-types", "expect": "same as a .float", "set": "held-out"}
+{"id": "f042", "question": "How is a frozenset treated in requests?", "answerable": true, "doc": "tutorial/extra-data-types", "expect": "same as a .set", "set": "tuning"}
+{"id": "f043", "question": "Which class do I inherit from to declare a request body model?", "answerable": true, "doc": "tutorial/body", "expect": "inherits from .basemodel", "set": "held-out"}
+{"id": "f044", "question": "Can I send a body with a GET request?", "answerable": true, "doc": "tutorial/body", "expect": "get. request", "set": "tuning"}
+{"id": "f045", "question": "How does FastAPI decide a parameter is a query parameter rather than a body?", "answerable": true, "doc": "tutorial/body", "expect": "singular type", "set": "held-out"}
+{"id": "f046", "question": "How do I return an HTTP error to the client?", "answerable": true, "doc": "tutorial/handling-errors", "expect": "raise", "set": "tuning"}
+{"id": "f047", "question": "Do I return or raise an HTTPException?", "answerable": true, "doc": "tutorial/handling-errors", "expect": "don't .return. it", "set": "held-out"}
+{"id": "f048", "question": "What exception is raised internally when a request contains invalid data?", "answerable": true, "doc": "tutorial/handling-errors", "expect": "requestvalidationerror", "set": "tuning"}
+{"id": "f049", "question": "How does FastAPI's HTTPException differ from Starlette's?", "answerable": true, "doc": "tutorial/handling-errors", "expect": "any json-able data", "set": "held-out"}
+{"id": "f050", "question": "What status code range means there was an error from the client?", "answerable": true, "doc": "tutorial/handling-errors", "expect": "400", "set": "tuning"}
+{"id": "f051", "question": "How do I disable the Swagger UI?", "answerable": true, "doc": "tutorial/metadata", "expect": "docs_url=none", "set": "held-out"}
+{"id": "f052", "question": "What is the default URL of the OpenAPI schema?", "answerable": true, "doc": "tutorial/metadata", "expect": "/openapi\\.json", "set": "tuning"}
+{"id": "f053", "question": "How do I disable the OpenAPI schema completely?", "answerable": true, "doc": "tutorial/metadata", "expect": "openapi_url=none", "set": "held-out"}
+{"id": "f054", "question": "What controls the order of tags in the docs UI?", "answerable": true, "doc": "tutorial/metadata", "expect": "order of each tag metadata", "set": "tuning"}
+{"id": "f055", "question": "Which class groups path operations across multiple files?", "answerable": true, "doc": "tutorial/bigger-applications", "expect": "apirouter", "set": "held-out"}
+{"id": "f056", "question": "What do two dots mean in a relative import?", "answerable": true, "doc": "tutorial/bigger-applications", "expect": "parent package", "set": "tuning"}
+{"id": "f057", "question": "Can I include one APIRouter in another?", "answerable": true, "doc": "tutorial/bigger-applications", "expect": "include an .apirouter. in another", "set": "held-out"}
+{"id": "f058", "question": "Is there a performance cost to including routers?", "answerable": true, "doc": "tutorial/bigger-applications", "expect": "performance", "set": "tuning"}
+{"id": "f059", "question": "Can the same router be included more than once?", "answerable": true, "doc": "tutorial/bigger-applications", "expect": "multiple times with the", "set": "held-out"}
+{"id": "f060", "question": "Which class does FastAPI inherit from?", "answerable": true, "doc": "tutorial/first-steps", "expect": "inherits directly from .starlette", "set": "tuning"}
+{"id": "f061", "question": "What is OpenAPI?", "answerable": true, "doc": "tutorial/first-steps", "expect": "openapi.*specification", "set": "held-out"}
+{"id": "f062", "question": "Which HTTP method is normally used to create data?", "answerable": true, "doc": "tutorial/first-steps", "expect": "post.: to create data", "set": "tuning"}
+{"id": "f063", "question": "What can a path operation function return?", "answerable": true, "doc": "tutorial/first-steps", "expect": "return a .dict", "set": "held-out"}
+{"id": "f064", "question": "If I set both a return type and response_model, which one wins?", "answerable": true, "doc": "tutorial/response-model", "expect": "will take priority", "set": "tuning"}
+{"id": "f065", "question": "How do I leave default values out of the response?", "answerable": true, "doc": "tutorial/response-model", "expect": "response_model_exclude_unset", "set": "held-out"}
+{"id": "f066", "question": "How do I turn off response model generation?", "answerable": true, "doc": "tutorial/response-model", "expect": "response_model=none", "set": "tuning"}
+{"id": "f067", "question": "Which package is needed for EmailStr?", "answerable": true, "doc": "tutorial/response-model", "expect": "email-validator", "set": "held-out"}
+{"id": "f068", "question": "What happens if I pass a list instead of a set to response_model_include?", "answerable": true, "doc": "tutorial/response-model", "expect": "convert it to a .set", "set": "tuning"}
+{"id": "f069", "question": "In which version was support for Annotated added?", "answerable": true, "doc": "tutorial/query-params-str-validations", "expect": "0\\.95\\.0", "set": "held-out"}
+{"id": "f070", "question": "How do I mark a query parameter as deprecated?", "answerable": true, "doc": "tutorial/query-params-str-validations", "expect": "deprecated=true", "set": "tuning"}
+{"id": "f071", "question": "How do I hide a query parameter from the OpenAPI schema?", "answerable": true, "doc": "tutorial/query-params-str-validations", "expect": "include_in_schema", "set": "held-out"}
+{"id": "f072", "question": "How do I use a query parameter name that isn't a valid Python name?", "answerable": true, "doc": "tutorial/query-params-str-validations", "expect": "alias", "set": "tuning"}
+{"id": "f073", "question": "Should I pin the version of Starlette?", "answerable": true, "doc": "deployment/versions", "expect": "shouldn't pin the version of", "set": "held-out"}
+{"id": "f074", "question": "What kind of changes are in a PATCH version?", "answerable": true, "doc": "deployment/versions", "expect": "bug fixes and non-breaking", "set": "tuning"}
+{"id": "f075", "question": "What test coverage does FastAPI keep?", "answerable": true, "doc": "deployment/versions", "expect": "100%", "set": "held-out"}
+{"id": "f076", "question": "How do I start multiple worker processes?", "answerable": true, "doc": "deployment/server-workers", "expect": "--workers", "set": "tuning"}
+{"id": "f077", "question": "How long before a certificate expires?", "answerable": true, "doc": "deployment/https", "expect": "3 months", "set": "held-out"}
+{"id": "f078", "question": "Which port does HTTPS use by default?", "answerable": true, "doc": "deployment/https", "expect": "port 443", "set": "tuning"}
+{"id": "f079", "question": "How can one server have several HTTPS certificates?", "answerable": true, "doc": "deployment/https", "expect": "sni", "set": "held-out"}
+{"id": "f080", "question": "Which production server comes with FastAPI?", "answerable": true, "doc": "deployment/manually", "expect": "production server, uvicorn", "set": "tuning"}
+{"id": "n01", "question": "How do I add a WebSocket endpoint?", "answerable": false, "set": "held-out"}
+{"id": "n02", "question": "How do I mount a GraphQL API with Strawberry?", "answerable": false, "set": "tuning"}
+{"id": "n03", "question": "What is the price of FastAPI Cloud per month?", "answerable": false, "set": "held-out"}
+{"id": "n04", "question": "How do I connect FastAPI to MongoDB?", "answerable": false, "set": "tuning"}
+{"id": "n05", "question": "How do I write a Django REST serializer?", "answerable": false, "set": "held-out"}
+{"id": "n06", "question": "Who won the 2022 football World Cup?", "answerable": false, "set": "tuning"}
+{"id": "n07", "question": "How do I deploy FastAPI to AWS Lambda with Mangum?", "answerable": false, "set": "held-out"}
+{"id": "n08", "question": "Does FastAPI support gRPC?", "answerable": false, "set": "tuning"}
+{"id": "n09", "question": "How do I set up rate limiting per user?", "answerable": false, "set": "held-out"}
+{"id": "n10", "question": "How do I configure Celery beat schedules?", "answerable": false, "set": "tuning"}
+{"id": "n11", "question": "What is the maximum number of routes an app can have?", "answerable": false, "set": "held-out"}
+{"id": "n12", "question": "How do I upload a file to Amazon S3?", "answerable": false, "set": "tuning"}
+{"id": "n13", "question": "How do I render Jinja2 templates?", "answerable": false, "set": "held-out"}
+{"id": "n14", "question": "How do I create an Alembic migration?", "answerable": false, "set": "tuning"}
+{"id": "n15", "question": "How do I send push notifications to iOS?", "answerable": false, "set": "held-out"}
+{"id": "n16", "question": "What salary does a FastAPI developer earn?", "answerable": false, "set": "tuning"}
+{"id": "n17", "question": "How do I use FastAPI with Flutter?", "answerable": false, "set": "held-out"}
+{"id": "n18", "question": "How do I enable HTTP/3 in Uvicorn?", "answerable": false, "set": "tuning"}
+{"id": "n19", "question": "How do I configure Kafka consumers?", "answerable": false, "set": "held-out"}
+{"id": "n20", "question": "What is the default request timeout in seconds?", "answerable": false, "set": "tuning"}
+{"id": "g01", "question": "How long does a container keep running?", "answerable": true, "doc": "deployment/docker", "expect": "as long as the .{0,4}main process", "set": "fresh"}
+{"id": "g02", "question": "Where in the Dockerfile should the frequently changing app code be copied?", "answerable": true, "doc": "deployment/docker", "expect": "near the end", "set": "fresh"}
+{"id": "g03", "question": "Which command serves a FastAPI app in a single file inside a container?", "answerable": true, "doc": "deployment/docker", "expect": "fastapi run", "set": "fresh"}
+{"id": "g04", "question": "Can one Uvicorn process serve several clients at the same time?", "answerable": true, "doc": "deployment/concepts", "expect": "serve multiple clients concurrently", "set": "fresh"}
+{"id": "g05", "question": "What can happen to a running process if my connection to the remote server is lost?", "answerable": true, "doc": "deployment/concepts", "expect": "will probably die", "set": "fresh"}
+{"id": "g06", "question": "How many components can handle the port on the public IP?", "answerable": true, "doc": "deployment/concepts", "expect": "single.{0,4} component", "set": "fresh"}
+{"id": "g07", "question": "Does FastAPI require a relational database?", "answerable": true, "doc": "tutorial/sql-databases", "expect": "doesn't require you to use a sql", "set": "fresh"}
+{"id": "g08", "question": "What does table=True tell SQLModel?", "answerable": true, "doc": "tutorial/sql-databases", "expect": "this is a .{0,2}table model", "set": "fresh"}
+{"id": "g09", "question": "What does the SQLModel engine hold?", "answerable": true, "doc": "tutorial/sql-databases", "expect": "holds the connections", "set": "fresh"}
+{"id": "g10", "question": "Who should decide the id of a new record?", "answerable": true, "doc": "tutorial/sql-databases", "expect": "not by the client", "set": "fresh"}
+{"id": "g11", "question": "How should passwords be stored?", "answerable": true, "doc": "tutorial/sql-databases", "expect": "never store them in plain text", "set": "fresh"}
+{"id": "g12", "question": "How do I make a body parameter optional?", "answerable": true, "doc": "tutorial/body-multiple-params", "expect": "setting the default to .none", "set": "fresh"}
+{"id": "g13", "question": "How does FastAPI treat a singular value that has no explicit Body declaration?", "answerable": true, "doc": "tutorial/body-multiple-params", "expect": "assume that it is a query parameter", "set": "fresh"}
+{"id": "g14", "question": "What is the Body equivalent of Query and Path for?", "answerable": true, "doc": "tutorial/body-multiple-params", "expect": "provides an equivalent .body", "set": "fresh"}
+{"id": "g15", "question": "What type of keys does JSON support?", "answerable": true, "doc": "tutorial/body-nested-models", "expect": "only supports .str. as keys", "set": "fresh"}
+{"id": "g16", "question": "How deeply can models be nested?", "answerable": true, "doc": "tutorial/body-nested-models", "expect": "arbitrarily deeply nested", "set": "fresh"}
+{"id": "g17", "question": "Which HTTP method replaces existing data?", "answerable": true, "doc": "tutorial/body-updates", "expect": "put. is used to receive data that should replace", "set": "fresh"}
+{"id": "g18", "question": "Which HTTP method is for partial updates?", "answerable": true, "doc": "tutorial/body-updates", "expect": "patch.{0,80}partially", "set": "fresh"}
+{"id": "g19", "question": "Which Pydantic parameter helps with partial updates?", "answerable": true, "doc": "tutorial/body-updates", "expect": "exclude_unset", "set": "fresh"}
+{"id": "g20", "question": "Which function converts a Pydantic model to JSON-compatible data?", "answerable": true, "doc": "tutorial/encoder", "expect": "jsonable_encoder", "set": "fresh"}
+{"id": "g21", "question": "What is a datetime converted to for JSON?", "answerable": true, "doc": "tutorial/encoder", "expect": "iso format", "set": "fresh"}
+{"id": "g22", "question": "Does jsonable_encoder return a string of JSON?", "answerable": true, "doc": "tutorial/encoder", "expect": "doesn't return a large", "set": "fresh"}
+{"id": "g23", "question": "Which method returns a dict with a Pydantic model's data?", "answerable": true, "doc": "tutorial/extra-models", "expect": "\\.model_dump\\(\\)", "set": "fresh"}
+{"id": "g24", "question": "In a Union response, which type should be listed first?", "answerable": true, "doc": "tutorial/extra-models", "expect": "most specific type first", "set": "fresh"}
+{"id": "g25", "question": "Which FastAPI version started using OpenAPI 3.1.0?", "answerable": true, "doc": "tutorial/schema-extra-example", "expect": "0\\.99\\.0", "set": "fresh"}
+{"id": "g26", "question": "Is the OpenAPI-specific examples field a dict or a list?", "answerable": true, "doc": "tutorial/schema-extra-example", "expect": "dict. with .{0,4}multiple examples", "set": "fresh"}
+{"id": "g27", "question": "Where can I write a long description for a path operation?", "answerable": true, "doc": "tutorial/path-operation-configuration", "expect": "docstring", "set": "fresh"}
+{"id": "g28", "question": "Which parameter sets the description of the response?", "answerable": true, "doc": "tutorial/path-operation-configuration", "expect": "response_description", "set": "fresh"}
+{"id": "g29", "question": "How can I keep tag names consistent in a big application?", "answerable": true, "doc": "tutorial/path-operation-configuration", "expect": "tags in an .enum", "set": "fresh"}
+{"id": "g30", "question": "Which class does Form inherit from?", "answerable": true, "doc": "tutorial/request-forms", "expect": "inherits directly from .body", "set": "fresh"}
+{"id": "g31", "question": "What value does a checked checkbox send by default?", "answerable": true, "doc": "tutorial/request-forms", "expect": "defaults to .{0,2}\"on\"", "set": "fresh"}
+{"id": "g32", "question": "Since which version can Pydantic models declare form fields?", "answerable": true, "doc": "tutorial/request-form-models", "expect": "0\\.113\\.0", "set": "fresh"}
+{"id": "g33", "question": "How do I reject form fields that are not in the model?", "answerable": true, "doc": "tutorial/request-form-models", "expect": "forbid", "set": "fresh"}
+{"id": "g34", "question": "Since which version can Pydantic models declare query parameters?", "answerable": true, "doc": "tutorial/query-param-models", "expect": "0\\.115\\.0", "set": "fresh"}
+{"id": "g35", "question": "Which media type do Server-Sent Events use?", "answerable": true, "doc": "tutorial/server-sent-events", "expect": "text/event-stream", "set": "fresh"}
+{"id": "g36", "question": "Which response class streams Server-Sent Events?", "answerable": true, "doc": "tutorial/server-sent-events", "expect": "eventsourceresponse", "set": "fresh"}
+{"id": "g37", "question": "Which browser API natively supports SSE?", "answerable": true, "doc": "tutorial/server-sent-events", "expect": "eventsource. api", "set": "fresh"}
+{"id": "g38", "question": "What is the default value of the fallback argument in app.frontend?", "answerable": true, "doc": "tutorial/frontend", "expect": "fallback=\"auto\"", "set": "fresh"}
+{"id": "g39", "question": "How do I stop FastAPI checking the frontend directory at creation?", "answerable": true, "doc": "tutorial/frontend", "expect": "check_dir=false", "set": "fresh"}
+{"id": "g40", "question": "What do I use to declare a dependency in a path operation function?", "answerable": true, "doc": "tutorial/dependencies/index", "expect": "depends", "set": "fresh"}
+{"id": "g41", "question": "When does code after yield in a dependency run?", "answerable": true, "doc": "tutorial/dependencies/dependencies-with-yield", "expect": "executed after the response", "set": "fresh"}
+{"id": "g42", "question": "What should I do after catching an exception in a dependency with yield?", "answerable": true, "doc": "tutorial/dependencies/dependencies-with-yield", "expect": "re-raise the original", "set": "fresh"}
+{"id": "g43", "question": "How deep can sub-dependencies go?", "answerable": true, "doc": "tutorial/dependencies/sub-dependencies", "expect": "as .{0,2}deep.{0,2} as you need", "set": "fresh"}
+{"id": "g44", "question": "How do I run a dependency whose return value I don't need?", "answerable": true, "doc": "tutorial/dependencies/dependencies-in-path-operation-decorators", "expect": "list. of .dependencies", "set": "fresh"}
+{"id": "g45", "question": "What does the tokenUrl parameter contain?", "answerable": true, "doc": "tutorial/security/first-steps", "expect": "contains the url that the client", "set": "fresh"}
+{"id": "g46", "question": "What extra package do I need for RSA or ECDSA signatures?", "answerable": true, "doc": "tutorial/security/oauth2-jwt", "expect": "pyjwt\\[crypto\\]", "set": "fresh"}
+{"id": "g47", "question": "Which algorithm signs the JWT token in the example?", "answerable": true, "doc": "tutorial/security/oauth2-jwt", "expect": "hs256", "set": "fresh"}
+{"id": "g48", "question": "What happens when authenticate_user gets a username that doesn't exist?", "answerable": true, "doc": "tutorial/security/oauth2-jwt", "expect": "dummy hash", "set": "fresh"}
+{"id": "g49", "question": "Which class enforces the grant type strictly?", "answerable": true, "doc": "tutorial/security/simple-oauth2", "expect": "oauth2passwordrequestformstrict", "set": "fresh"}
+{"id": "g50", "question": "What must the token response contain besides the token type?", "answerable": true, "doc": "tutorial/security/simple-oauth2", "expect": "access_token", "set": "fresh"}
+{"id": "m01", "question": "How do I deploy with Kubernetes Helm charts?", "answerable": false, "set": "fresh"}
+{"id": "m02", "question": "How do I add two-factor authentication by SMS?", "answerable": false, "set": "fresh"}
+{"id": "m03", "question": "How do I use Firebase authentication?", "answerable": false, "set": "fresh"}
+{"id": "m04", "question": "What is the uptime guarantee of FastAPI Cloud?", "answerable": false, "set": "fresh"}
+{"id": "m05", "question": "How do I stream video with RTSP?", "answerable": false, "set": "fresh"}
+{"id": "m06", "question": "How do I connect to Redis for caching?", "answerable": false, "set": "fresh"}
+{"id": "m07", "question": "How do I write a custom Pydantic Rust core plugin?", "answerable": false, "set": "fresh"}
+{"id": "m08", "question": "Which IDE theme does the FastAPI author use?", "answerable": false, "set": "fresh"}
+{"id": "m09", "question": "How do I send emails with SendGrid?", "answerable": false, "set": "fresh"}
+{"id": "m10", "question": "How do I set up SAML single sign-on?", "answerable": false, "set": "fresh"}
+{"id": "m11", "question": "How many downloads does FastAPI get per day?", "answerable": false, "set": "fresh"}
+{"id": "m12", "question": "How do I profile memory leaks with tracemalloc?", "answerable": false, "set": "fresh"}
+{"id": "m13", "question": "How do I add full-text search with Elasticsearch?", "answerable": false, "set": "fresh"}
+{"id": "m14", "question": "How do I localize error messages into Hindi?", "answerable": false, "set": "fresh"}
+{"id": "m15", "question": "What is the boiling point of water?", "answerable": false, "set": "fresh"}

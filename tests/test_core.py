@@ -12,14 +12,14 @@ import pytest
 from fastapi.testclient import TestClient
 
 from citeguard.api import main
-from citeguard.api.generate import ExtractiveGenerator
+from citeguard.api.generate import ExtractiveGenerator, spans
 from citeguard.api.service import CiteGuard
 from citeguard.config import SETTINGS
 from citeguard.ingest.chunk import chunk_document, chunk_markdown
 from citeguard.ingest.index import connect, load_folder, write_sqlite
 from citeguard.ingest.pdf import PdfError, read_pdf
 from citeguard.retrieve.pipeline import Hit, Retrieval, cap_context, fts_query, rrf, search_document
-from citeguard.verify.citations import verify
+from citeguard.verify.citations import quote_ok, verify
 from evals.run_eval import Row, citation_accuracy, recall_at_5, refusal_accuracy, section
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -284,23 +284,24 @@ def test_cache_survives_many_threads(tmp_path):
 
 
 # --- PDFs and folders -------------------------------------------------------------
-def make_pdf(pages: list[list[str]]) -> bytes:
+def make_pdf(pages: list[list[str]], compress: bool = False) -> bytes:
     """A minimal text PDF, one string per printed line."""
-    objs = ["<</Type/Catalog/Pages 2 0 R>>", "", "<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>"]
+    objs = [b"<</Type/Catalog/Pages 2 0 R>>", b"", b"<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>"]
     kids = []
     for lines in pages:
-        body = "BT /F1 12 Tf 14 TL 50 750 Td " + " ".join(f"({l}) Tj T*" for l in lines) + " ET"
-        objs.append(f"<</Length {len(body)}>>stream\n{body}\nendstream")
-        objs.append(f"<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Resources<</Font<</F1 3 0 R>>>>/Contents {len(objs)} 0 R>>")
-        kids.append(f"{len(objs)} 0 R")
-    objs[1] = f"<</Type/Pages/Kids[{' '.join(kids)}]/Count {len(kids)}>>"
+        body = ("BT /F1 12 Tf 14 TL 50 750 Td " + " ".join(f"({l}) Tj T*" for l in lines) + " ET").encode()
+        body, how = (zlib.compress(body, 9), b"/Filter/FlateDecode") if compress else (body, b"")
+        objs.append(b"<</Length %d%s>>stream\n" % (len(body), how) + body + b"\nendstream")
+        objs.append(b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Resources<</Font<</F1 3 0 R>>>>/Contents %d 0 R>>" % len(objs))
+        kids.append(b"%d 0 R" % len(objs))
+    objs[1] = b"<</Type/Pages/Kids[" + b" ".join(kids) + b"]/Count %d>>" % len(kids)
     out, offsets = b"%PDF-1.4\n", []
     for i, o in enumerate(objs, 1):
         offsets.append(len(out))
-        out += f"{i} 0 obj{o}endobj\n".encode()
+        out += b"%d 0 obj" % i + o + b"endobj\n"
     xref = len(out)
-    out += f"xref\n0 {len(objs) + 1}\n0000000000 65535 f \n".encode() + b"".join(f"{o:010} 00000 n \n".encode() for o in offsets)
-    return out + f"trailer<</Size {len(objs) + 1}/Root 1 0 R>>\nstartxref\n{xref}\n%%EOF".encode()
+    out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objs) + 1) + b"".join(b"%010d 00000 n \n" % o for o in offsets)
+    return out + b"trailer<</Size %d/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF" % (len(objs) + 1, xref)
 
 
 POLICY = make_pdf([["Travel policy", "# not a heading"],
@@ -355,10 +356,25 @@ def test_reindexing_clears_cached_answers(tmp_path):
     assert not cg.ask("backoff base").cached
 
 
-def test_pdf_that_unpacks_to_something_huge_is_refused():
-    body = zlib.compress(b"BT /F1 12 Tf 50 700 Td (hello world) Tj ET\n" * 200_000, 9)  # 8.6 MB from about 25 KB
-    head = b"%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[4 0 R]/Count 1>>endobj\n"
-    bomb = (head + b"3 0 obj<</Filter/FlateDecode/Length %d>>stream\n" % len(body) + body + b"\nendstream endobj\n"
-            b"4 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Contents 3 0 R>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF")
-    with pytest.raises(PdfError):
-        read_pdf(bomb)
+def test_pdf_page_that_unpacks_to_something_huge_is_skipped_and_reported():
+    huge = ["hello world"] * 100_000  # 1.8 MB from a few KB
+    with pytest.raises(PdfError, match="too complex"):
+        read_pdf(make_pdf([huge], compress=True))
+    p = read_pdf(make_pdf([huge, ["A normal page."]], compress=True))
+    assert (p.pages_read, p.pages_failed) == (2, 1) and "A normal page." in p.text
+
+
+# --- offline answerer with a reranker ----------------------------------------------
+def test_offline_answer_picks_the_best_scoring_span_and_can_refuse():
+    hits = [Hit("a", "[A]\nCookies and cookies and wildcard cookies. Something else entirely here.", 0.9),
+            Hit("b", "[B]\nA wildcard is allowed. But it excludes credentials such as cookies.", 0.8)]
+    prefer = lambda q, docs: [0.9 if d.startswith("A wildcard is allowed. But it excludes") else 0.05 for d in docs]
+    out = json.loads(ExtractiveGenerator(prefer).generate("wildcard cookies", hits)[0])
+    assert out["citations"] == [{"chunk_id": "b", "quote": "A wildcard is allowed. But it excludes credentials such as cookies."}]
+    assert json.loads(ExtractiveGenerator(lambda q, d: [0.01] * len(d)).generate("wildcard", hits)[0])["refused"]
+
+
+def test_spans_are_verbatim_and_bounded():
+    text = "[S]\nFirst sentence is here. " + "long words " * 80 + "end.\n\n| not | a table |\nLast line of the text."
+    got = spans(text)
+    assert got and all(len(s) <= 400 and quote_ok(s, text) for s in got)

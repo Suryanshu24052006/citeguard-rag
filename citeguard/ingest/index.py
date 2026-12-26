@@ -67,7 +67,10 @@ def load_folder(corpus_dir: str) -> list[Chunk]:
             chunks += chunk_document(name.as_posix(), p.read_text(encoding="utf-8"), SETTINGS.chunk_max_tokens)
         elif kind == ".pdf":
             try:
-                chunks += chunk_document(name.as_posix(), read_pdf(p.read_bytes()).text, SETTINGS.chunk_max_tokens)
+                pdf = read_pdf(p.read_bytes())
+                chunks += chunk_document(name.as_posix(), pdf.text, SETTINGS.chunk_max_tokens)
+                if missing := pdf.pages_total - pdf.pages_read + pdf.pages_failed:
+                    print(f"{name}: {missing} of {pdf.pages_total} pages not read", file=sys.stderr)
             except PdfError as e:
                 print(f"skipped {name}: {e}", file=sys.stderr)
     return chunks

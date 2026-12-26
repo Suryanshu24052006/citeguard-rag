@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import os
 from contextlib import asynccontextmanager
+from dataclasses import asdict
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
@@ -27,8 +28,9 @@ MAX_PDF_BYTES = 5_000_000
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     db, search_db = connect(), connect()  # search reads run in parallel with cache writes
-    gen = GroqGenerator() if os.getenv("GROQ_API_KEY") else ExtractiveGenerator()
-    STATE["cg"] = CiteGuard(db, Retriever(search_db), gen)  # models load once, not per request
+    retriever = Retriever(search_db)  # models load once, not per request
+    gen = GroqGenerator() if os.getenv("GROQ_API_KEY") else ExtractiveGenerator(retriever.rerank)
+    STATE["cg"] = CiteGuard(db, retriever, gen)
     yield
     db.close()
     search_db.close()
@@ -72,6 +74,7 @@ class PdfResponse(BaseModel):
     text: str
     pages_read: int
     pages_total: int
+    pages_failed: int
 
 
 @app.post("/read-pdf", response_model=PdfResponse, openapi_extra={
@@ -87,7 +90,7 @@ async def read_pdf(request: Request) -> PdfResponse:
         p = await run_in_threadpool(STATE["cg"].read_pdf, bytes(data), MAX_DOCUMENT_CHARS)
     except PdfError as e:
         raise HTTPException(422, str(e)) from e
-    return PdfResponse(text=p.text, pages_read=p.pages_read, pages_total=p.pages_total)
+    return PdfResponse(**asdict(p))
 
 
 @app.get("/healthz")

@@ -82,7 +82,7 @@ def run(generator: str) -> dict[str, dict[str, float]]:
     db = connect()
     retriever = Retriever(db)
     gen = GroqGenerator() if generator == "groq" else ExtractiveGenerator()
-    cg = CiteGuard(db, retriever, gen)
+    cg = CiteGuard(db, retriever, gen if generator == "groq" else ExtractiveGenerator(retriever.rerank))
     golden = [json.loads(l) for l in GOLDEN.read_text(encoding="utf-8").splitlines() if l.strip()]
 
     base_rows, cg_rows = [], []

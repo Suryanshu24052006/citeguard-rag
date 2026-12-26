@@ -5,6 +5,7 @@ import hashlib
 import sqlite3
 import threading
 import time
+from collections.abc import Callable
 from contextlib import contextmanager
 from dataclasses import asdict
 
@@ -58,9 +59,7 @@ class CiteGuard:
             ans = VerifiedAnswer.model_validate_json(row[0]).model_copy(update={"cached": True, "tokens": 0})
             return self._log(q, ans, t0)
 
-        with self._model_turn():
-            found = self.retriever.search(q)
-        ans = self.answer_from(q, found)
+        ans = self._answer(q, lambda: self.retriever.search(q))
         if use_cache:
             with self._db_lock, self.db:
                 self.db.execute("INSERT OR REPLACE INTO query_cache(qhash, response) VALUES (?,?)", (key, ans.model_dump_json()))
@@ -76,9 +75,14 @@ class CiteGuard:
 
     def ask_document(self, q: str, text: str, name: str = "document") -> VerifiedAnswer:
         """Answer from a supplied document. Nothing is cached or logged: the text belongs to the caller."""
+        return self._answer(q, lambda: search_document(q, chunk_document(name, text), self.retriever.rerank, self.s))
+
+    def _answer(self, q: str, search: Callable[[], Retrieval]) -> VerifiedAnswer:
         with self._model_turn():
-            found = search_document(q, chunk_document(name, text), self.retriever.rerank, self.s)
-        return self.answer_from(q, found)
+            found = search()
+            if self.gen.uses_model:
+                return self.answer_from(q, found)
+        return self.answer_from(q, found)  # a remote LLM call must not hold up other questions
 
     def read_pdf(self, data: bytes, max_chars: int) -> PdfText:
         """Takes a model turn because parsing a PDF also needs memory and CPU. Nothing is stored."""

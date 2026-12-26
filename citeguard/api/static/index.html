@@ -191,6 +191,7 @@ $('file').onchange = async e => {
       if (!r.ok) { $('filenote').textContent = typeof p.detail === 'string' ? p.detail : 'The server couldn\'t read that PDF. Try again in a minute.'; return; }
       text = p.text;
       note = p.pages_read < p.pages_total ? `Loaded the first ${p.pages_read} of ${p.pages_total} pages of ${f.name}.` : `Loaded ${f.name}, ${p.pages_total} page${p.pages_total > 1 ? 's' : ''}.`;
+      if (p.pages_failed) note += ` ${p.pages_failed} page${p.pages_failed > 1 ? 's' : ''} couldn't be read.`;
     } catch { if (id === run) $('filenote').textContent = 'Can\'t reach the server. Check your connection, then try again.'; return; }
     finally { $('open').disabled = false; if (id === run) $('go').disabled = false; }
   } else { text = (await f.text()).replace(/\r\n/g, '\n'); note = `Loaded ${f.name}.`; }

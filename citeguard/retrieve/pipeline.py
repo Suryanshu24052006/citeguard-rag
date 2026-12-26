@@ -73,7 +73,7 @@ def load_reranker(name: str, backend: str = SETTINGS.backend) -> RerankFn:
     if backend == "onnx":  # fastembed returns raw logits
         from fastembed.rerank.cross_encoder import TextCrossEncoder
         m = TextCrossEncoder(name, cache_dir=os.getenv("FASTEMBED_CACHE_PATH"), threads=_ort_threads())
-        return lambda q, docs: [1 / (1 + math.exp(-float(z))) for z in m.rerank(q, docs)]
+        return lambda q, docs: [1 / (1 + math.exp(-float(z))) for z in m.rerank(q, docs, batch_size=8)]  # small batches keep peak memory down
     # sentence-transformers already defaults to a sigmoid for 1-label models; pin it explicitly so it is
     # applied exactly once (applying a second one squashes every score into [0.5, 0.73]).
     import torch
