@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import threading
 import time
+import zlib
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -352,3 +353,12 @@ def test_reindexing_clears_cached_answers(tmp_path):
     cg.ask("backoff base")
     write_sqlite(cg.db, chunk_markdown("d", "# New\ntext"))
     assert not cg.ask("backoff base").cached
+
+
+def test_pdf_that_unpacks_to_something_huge_is_refused():
+    body = zlib.compress(b"BT /F1 12 Tf 50 700 Td (hello world) Tj ET\n" * 200_000, 9)  # 8.6 MB from about 25 KB
+    head = b"%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[4 0 R]/Count 1>>endobj\n"
+    bomb = (head + b"3 0 obj<</Filter/FlateDecode/Length %d>>stream\n" % len(body) + body + b"\nendstream endobj\n"
+            b"4 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Contents 3 0 R>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF")
+    with pytest.raises(PdfError):
+        read_pdf(bomb)

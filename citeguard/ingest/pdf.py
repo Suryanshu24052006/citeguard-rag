@@ -7,6 +7,7 @@ import time
 from dataclasses import dataclass
 
 MAX_PDF_PAGES = 200
+MAX_UNPACKED = 4_000_000  # bytes per compressed stream; real pages are far smaller, "zip bomb" pages are not
 
 
 class PdfError(ValueError):
@@ -43,6 +44,15 @@ def join_lines(raw: str) -> str:
 
 def read_pdf(data: bytes, max_chars: int | None = None, max_seconds: float | None = None) -> PdfText:
     """Read pages until the document, a page cap, `max_chars` or `max_seconds` runs out."""
+    from pypdf import apply_configuration
+
+    kinds = ("zlib", "lzw", "run_length", "ascii85", "brotli", "array_based_stream")
+    # pypdf allows 75 MB per stream, too much for a 512 MB server.
+    with apply_configuration(**{f"{k}_maximum_output_length": MAX_UNPACKED for k in kinds}):
+        return _read(data, max_chars, max_seconds)
+
+
+def _read(data: bytes, max_chars: int | None, max_seconds: float | None) -> PdfText:
     from pypdf import PdfReader
 
     t0 = time.monotonic()
