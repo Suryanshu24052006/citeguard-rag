@@ -9,6 +9,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from citeguard.config import SETTINGS, Settings, approx_tokens
+from citeguard.ingest.chunk import Chunk
 
 
 BGE_QUERY_PREFIX = "Represent this sentence for searching relevant passages: "  # BGE v1.5 asymmetric retrieval
@@ -81,6 +82,30 @@ def load_reranker(name: str, backend: str = SETTINGS.backend) -> RerankFn:
     return lambda q, docs: [float(p) for p in ce.predict([(q, d) for d in docs])]
 
 
+def rank(q: str, ids: list[str], text: dict[str, str], rerank: RerankFn, s: Settings) -> Retrieval:
+    """Shared last stage: cross-encoder scores, refusal gate, token cap."""
+    probs = rerank(q, [text[c] for c in ids])
+    hits = sorted((Hit(c, text[c], float(p)) for c, p in zip(ids, probs)), key=lambda h: h.score, reverse=True)
+    top = hits[0].score
+    return Retrieval(cap_context(hits[: s.top_k], s.max_context_tokens), top < s.refuse_below, top)
+
+
+def search_document(q: str, chunks: list[Chunk], rerank: RerankFn, s: Settings = SETTINGS) -> Retrieval:
+    """Search one supplied document in memory. BM25 matches go first; leftover candidate slots are filled in
+    document order, so a short document is always reranked in full even if it shares no words with the question."""
+    if not chunks:
+        return Retrieval([], True, 0.0)
+    ids: list[str] = []
+    if m := fts_query(q):
+        db = sqlite3.connect(":memory:")
+        db.execute("CREATE VIRTUAL TABLE t USING fts5(id UNINDEXED, text, tokenize='porter')")
+        db.executemany("INSERT INTO t VALUES (?,?)", [(c.chunk_id, c.text) for c in chunks])
+        ids = [r[0] for r in db.execute("SELECT id FROM t WHERE t MATCH ? ORDER BY bm25(t) LIMIT ?", (m, s.document_candidates))]
+        db.close()
+    ids = list(dict.fromkeys(ids + [c.chunk_id for c in chunks]))[: s.document_candidates]
+    return rank(q, ids, {c.chunk_id: c.text for c in chunks}, rerank, s)
+
+
 class Retriever:
     def __init__(self, db: sqlite3.Connection, s: Settings = SETTINGS) -> None:
         from qdrant_client import QdrantClient
@@ -109,11 +134,7 @@ class Retriever:
         fused = rrf(self.bm25(q, self.s.candidates), self.dense(q, self.s.candidates))[: self.s.candidates]
         if not fused:
             return Retrieval([], True, 0.0)
-        text = self.texts(fused)
-        probs = self.rerank(q, [text[c] for c in fused])
-        hits = sorted((Hit(c, text[c], float(p)) for c, p in zip(fused, probs)), key=lambda h: h.score, reverse=True)
-        top = hits[0].score
-        return Retrieval(cap_context(hits[: self.s.top_k], self.s.max_context_tokens), top < self.s.refuse_below, top)
+        return rank(q, fused, self.texts(fused), self.rerank, self.s)
 
     def search_dense_baseline(self, q: str) -> Retrieval:
         """Naive RAG for evals: dense top-k, no BM25, no rerank, no refusal gate, no token cap."""

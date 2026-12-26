@@ -3,13 +3,25 @@ from __future__ import annotations
 
 import hashlib
 import sqlite3
+import threading
 import time
+from contextlib import contextmanager
 from dataclasses import asdict
 
 from citeguard.api.generate import Generator
 from citeguard.config import SETTINGS, Settings
-from citeguard.retrieve.pipeline import Retrieval, Retriever
-from citeguard.verify.citations import VerifiedAnswer, normalize, refusal, verify
+from citeguard.ingest.chunk import chunk_document
+from citeguard.retrieve.pipeline import Hit, Retrieval, Retriever, search_document
+from citeguard.verify.citations import Source, VerifiedAnswer, normalize, refusal, verify
+
+
+def _source(h: Hit) -> Source:
+    section, _, body = h.text.partition("]\n")  # chunks start with "[heading path]\n"
+    return Source(chunk_id=h.chunk_id, section=section.removeprefix("["), text=body, score=h.score)
+
+
+class Busy(Exception):
+    """Too many questions are already waiting."""
 
 
 class CiteGuard:
@@ -17,32 +29,61 @@ class CiteGuard:
         self.db, self.retriever, self.gen, self.s = db, retriever, generator, s
         # Cache key covers every setting that can change the answer, so tuning invalidates stale entries.
         self._fp = hashlib.sha256(repr(sorted(asdict(s).items())).encode()).hexdigest()[:12]
+        # Each parallel inference needs its own memory, and a few at once exceed a 512 MB instance.
+        self._model = threading.Lock()
+        self._db_lock = threading.Lock()  # one connection, many request threads
+        self._slots = threading.BoundedSemaphore(s.max_queue)
+
+    @contextmanager
+    def _model_turn(self):
+        if not self._slots.acquire(blocking=False):
+            raise Busy
+        try:
+            with self._model:
+                yield
+        finally:
+            self._slots.release()
 
     def _key(self, q: str) -> str:
         return hashlib.sha256(f"{self._fp}|{type(self.gen).__name__}|{normalize(q)}".encode()).hexdigest()
 
     def ask(self, q: str, use_cache: bool = True) -> VerifiedAnswer:
         t0, key = time.perf_counter(), self._key(q)
-        if use_cache and (row := self.db.execute("SELECT response FROM query_cache WHERE qhash=?", (key,)).fetchone()):
+        row = None
+        if use_cache:
+            with self._db_lock:
+                row = self.db.execute("SELECT response FROM query_cache WHERE qhash=?", (key,)).fetchone()
+        if row:
             ans = VerifiedAnswer.model_validate_json(row[0]).model_copy(update={"cached": True, "tokens": 0})
             return self._log(q, ans, t0)
 
-        ans = self.answer_from(q, self.retriever.search(q))
+        with self._model_turn():
+            found = self.retriever.search(q)
+        ans = self.answer_from(q, found)
         if use_cache:
-            self.db.execute("INSERT OR REPLACE INTO query_cache(qhash, response) VALUES (?,?)", (key, ans.model_dump_json()))
+            with self._db_lock, self.db:
+                self.db.execute("INSERT OR REPLACE INTO query_cache(qhash, response) VALUES (?,?)", (key, ans.model_dump_json()))
         return self._log(q, ans, t0)
 
     def answer_from(self, q: str, r: Retrieval) -> VerifiedAnswer:
         if r.refused:
-            return refusal("below_threshold", r.top_score)  # no LLM call: zero tokens
-        raw, tokens = self.gen.generate(q, r.hits)
-        return verify(raw, {h.chunk_id: h.text for h in r.hits}, r.top_score, tokens)
+            a = refusal("below_threshold", r.top_score)  # no LLM call: zero tokens
+        else:
+            raw, tokens = self.gen.generate(q, r.hits)
+            a = verify(raw, {h.chunk_id: h.text for h in r.hits}, r.top_score, tokens)
+        return a.model_copy(update={"threshold": self.s.refuse_below, "sources": [_source(h) for h in r.hits]})
+
+    def ask_document(self, q: str, text: str, name: str = "document") -> VerifiedAnswer:
+        """Answer from a supplied document. Nothing is cached or logged: the text belongs to the caller."""
+        with self._model_turn():
+            found = search_document(q, chunk_document(name, text), self.retriever.rerank, self.s)
+        return self.answer_from(q, found)
 
     def _log(self, q: str, a: VerifiedAnswer, t0: float) -> VerifiedAnswer:
-        self.db.execute(
-            "INSERT INTO query_log(query, refused, top_score, n_citations, n_dropped, tokens, cached, latency_ms) "
-            "VALUES (?,?,?,?,?,?,?,?)",
-            (q, a.refused, a.top_score, len(a.citations), len(a.dropped), a.tokens, a.cached, (time.perf_counter() - t0) * 1e3),
-        )
-        self.db.commit()
+        with self._db_lock, self.db:  # commits on success
+            self.db.execute(
+                "INSERT INTO query_log(query, refused, top_score, n_citations, n_dropped, tokens, cached, latency_ms) "
+                "VALUES (?,?,?,?,?,?,?,?)",
+                (q, a.refused, a.top_score, len(a.citations), len(a.dropped), a.tokens, a.cached, (time.perf_counter() - t0) * 1e3),
+            )
         return a

@@ -1,11 +1,10 @@
-"""Deterministic citation verifier. No LLM judge: Pydantic parses the shape, rapidfuzz checks the quote is verbatim."""
+"""Deterministic citation verifier. No LLM judge: Pydantic parses the shape, exact matching checks the quote."""
 from __future__ import annotations
 
 import re
 import unicodedata
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
-from rapidfuzz import fuzz
 
 from citeguard.config import SETTINGS
 
@@ -26,6 +25,14 @@ class LLMAnswer(BaseModel):
     refused: bool = False
 
 
+class Source(BaseModel):
+    """A passage that was retrieved for the question, with its relevance score."""
+    chunk_id: str
+    section: str
+    text: str
+    score: float
+
+
 class VerifiedAnswer(BaseModel):
     answer: str
     citations: list[Citation]
@@ -35,6 +42,8 @@ class VerifiedAnswer(BaseModel):
     top_score: float = 0.0
     tokens: int = 0
     cached: bool = False
+    threshold: float = 0.0
+    sources: list[Source] = Field(default_factory=list)
 
 
 def normalize(s: str) -> str:
@@ -42,12 +51,23 @@ def normalize(s: str) -> str:
     return re.sub(r"\s+", " ", s).strip().lower()
 
 
-def quote_ok(quote: str, source: str, threshold: float = SETTINGS.fuzz_threshold,
-             min_chars: int = SETTINGS.min_quote_chars) -> bool:
+def quote_ok(quote: str, source: str, min_chars: int = SETTINGS.min_quote_chars) -> bool:
+    """True if the quote appears exactly in the source, ignoring only whitespace, case and quote style.
+    It may not be cut inside a word or number: "4 days" is not a quote of "14 days"."""
     q, src = normalize(quote), normalize(source)
     if len(q) < min_chars:
         return False
-    return q in src or fuzz.partial_ratio(q, src) >= threshold
+    before = r"(?<!\w)" if q[0].isalnum() else ""
+    before += r"(?<!\d[.,])" if q[0].isdigit() else ""
+    after = r"(?!\w)" if q[-1].isalnum() else ""
+    after += r"(?![.,]\d)" if q[-1].isdigit() else ""
+    return re.search(before + re.escape(q) + after, src) is not None
+
+
+def numbers(s: str) -> set[str]:
+    """Numbers as written, with thousands separators removed: "10,000" -> "10000", "2.5" stays whole."""
+    s = re.sub(r"(?<=\d),(?=\d{3}(?!\d))", "", normalize(s))
+    return set(re.findall(r"\d+(?:[.,:]\d+)*", s))
 
 
 def refusal(reason: str, top_score: float = 0.0, tokens: int = 0) -> VerifiedAnswer:
@@ -56,7 +76,7 @@ def refusal(reason: str, top_score: float = 0.0, tokens: int = 0) -> VerifiedAns
 
 def verify(raw: str, context: dict[str, str], top_score: float = 0.0, tokens: int = 0) -> VerifiedAnswer:
     """Parse raw LLM JSON, keep only citations that (a) name a chunk in context and (b) quote it verbatim.
-    Zero surviving citations => refusal. Same input always yields the same output."""
+    Zero surviving citations, or a number in the answer that no kept quote contains => refusal. Same input always yields the same output."""
     try:
         ans = LLMAnswer.model_validate_json(raw)
     except ValidationError:
@@ -67,7 +87,8 @@ def verify(raw: str, context: dict[str, str], top_score: float = 0.0, tokens: in
     for c in dict.fromkeys(ans.citations):  # dedupe, keep order
         (kept if c.chunk_id in context and quote_ok(c.quote, context[c.chunk_id]) else dropped).append(c)
     if not kept:
-        return VerifiedAnswer(answer=REFUSAL, citations=[], refused=True, dropped=dropped,
-                              reason="no_verified_citation", top_score=top_score, tokens=tokens)
+        return refusal("no_verified_citation", top_score, tokens).model_copy(update={"dropped": dropped})
+    if not numbers(ans.answer) <= set().union(*(numbers(c.quote) for c in kept)):
+        return refusal("unsupported_number", top_score, tokens).model_copy(update={"dropped": dropped})
     return VerifiedAnswer(answer=ans.answer, citations=kept, refused=False, dropped=dropped,
                           top_score=top_score, tokens=tokens)

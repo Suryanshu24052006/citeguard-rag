@@ -2,7 +2,8 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+import textwrap
+from dataclasses import dataclass, replace
 
 from citeguard.config import SETTINGS, approx_tokens
 
@@ -71,18 +72,50 @@ def chunk_markdown(doc_id: str, text: str, max_tokens: int = SETTINGS.chunk_max_
     sections.append((path, body))
 
     chunks: list[Chunk] = []
+    used: dict[str, int] = {}  # next index per section key, so a repeated heading never reuses an id
     for heads, lines in sections:
         blocks = _blocks(lines)
         if not blocks:
             continue
         section = " > ".join(heads) or doc_id
-        key = f"{doc_id}::{slugify(heads[-1] if heads else doc_id)}"
+        key = f"{doc_id}::{slugify(heads[-1] if heads else doc_id) or 'section'}"
         prefix = f"[{section}]\n"
-        n, cur = 0, []
+        n, cur = used.get(key, 0), []
         for b in blocks:  # greedy pack; an oversized atomic block stays whole
             if cur and approx_tokens(prefix + "\n\n".join(cur + [b])) > max_tokens:
                 chunks.append(Chunk(f"{key}::{n}", doc_id, section, prefix + "\n\n".join(cur)))
                 n, cur = n + 1, []
             cur.append(b)
         chunks.append(Chunk(f"{key}::{n}", doc_id, section, prefix + "\n\n".join(cur)))
+        used[key] = n + 1
     return chunks
+
+
+def _split_long(text: str, width: int) -> list[str]:
+    """Split at line and sentence ends, then between words, into pieces of at most `width` characters."""
+    sep = "\n" if "\n" in text else " "
+    parts = [w for p in re.split(r"\n|(?<=[.!?])\s+", text) if p.strip()
+             for w in ([p] if len(p) <= width else textwrap.wrap(p, width, break_on_hyphens=False))]
+    out: list[str] = []
+    for p in parts:
+        if out and len(out[-1]) + len(sep) + len(p) <= width:
+            out[-1] += sep + p
+        else:
+            out.append(p)
+    return out
+
+
+def chunk_document(doc_id: str, text: str, max_tokens: int = SETTINGS.document_chunk_tokens) -> list[Chunk]:
+    """Chunk text we don't control: like chunk_markdown, but oversized blocks are split so no chunk
+    outgrows the reranker's window."""
+    out: list[Chunk] = []
+    used: dict[str, int] = {}
+    for c in chunk_markdown(doc_id, text, max_tokens):
+        section = textwrap.shorten(c.section, 200)
+        body = c.text[len(f"[{c.section}]\n"):]
+        key = c.chunk_id.rsplit("::", 1)[0]
+        for piece in ([body] if len(c.text) <= max_tokens * 4 else _split_long(body, max_tokens * 4)):
+            n = used.get(key, 0)
+            used[key] = n + 1
+            out.append(replace(c, chunk_id=f"{key}::{n}", section=section, text=f"[{section}]\n{piece}"))
+    return out

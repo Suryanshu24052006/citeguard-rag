@@ -13,6 +13,7 @@ SYSTEM = """You answer questions about technical documentation using ONLY the ch
 Return JSON exactly: {"answer": str, "citations": [{"chunk_id": str, "quote": str}], "refused": bool}
 Rules:
 - Every claim needs a citation. "quote" MUST be copied character-for-character from that chunk (20-300 chars).
+- Every number in the answer must also appear in one of the quotes.
 - Use only chunk_ids that appear below. At most 3 citations.
 - If the chunks do not contain the answer, return {"answer": "", "citations": [], "refused": true}.
 - Answer in at most 3 sentences."""
@@ -74,6 +75,8 @@ class ExtractiveGenerator:
         body = h.text.split("]\n", 1)[-1]  # drop the "[section]" prefix
         sents = [x.strip() for x in re.split(r"(?<=[.!?])\s+|\n+", body) if len(x.strip()) >= 20]
         best = max(sents or [body.strip()], key=lambda x: len(terms & set(re.findall(r"\w+", x.lower()))))
-        out = json.dumps({"answer": best, "citations": [{"chunk_id": h.chunk_id, "quote": best[:400]}], "refused": False})
+        if len(best) > 400:
+            best = best[:400].rsplit(None, 1)[0]  # cut between words so the quote still verifies
+        out = json.dumps({"answer": best, "citations": [{"chunk_id": h.chunk_id, "quote": best}], "refused": False})
         prompt = SYSTEM + render_context(hits) + question
         return out, approx_tokens(prompt) + approx_tokens(out)

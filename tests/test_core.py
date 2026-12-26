@@ -2,13 +2,21 @@
 from __future__ import annotations
 
 import json
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import pytest
+from fastapi.testclient import TestClient
+
+from citeguard.api import main
 from citeguard.api.generate import ExtractiveGenerator
 from citeguard.api.service import CiteGuard
-from citeguard.ingest.chunk import chunk_markdown
+from citeguard.config import SETTINGS
+from citeguard.ingest.chunk import chunk_document, chunk_markdown
 from citeguard.ingest.index import connect
-from citeguard.retrieve.pipeline import Hit, Retrieval, cap_context, fts_query, rrf
+from citeguard.retrieve.pipeline import Hit, Retrieval, cap_context, fts_query, rrf, search_document
 from citeguard.verify.citations import verify
 from evals.run_eval import Row, citation_accuracy, recall_at_5, refusal_accuracy, section
 
@@ -135,3 +143,139 @@ def test_metrics():
     assert recall_at_5(rows) == 0.5
     assert citation_accuracy(rows) == 0.5
     assert refusal_accuracy(rows) == 1.0
+
+
+# --- strict citations -----------------------------------------------------------
+DLQ = {"c": "[DLQ]\nDead-lettered messages are retained for 14 days. The limit is 10,000 messages and 2.5 seconds each."}
+
+
+def _check(answer: str, quote: str):
+    return verify(json.dumps({"answer": answer, "citations": [{"chunk_id": "c", "quote": quote}], "refused": False}), DLQ)
+
+
+@pytest.mark.parametrize("quote", [
+    "Dead-lettered messages are retained for 90 days.",
+    "Dead-lettered messages are not retained for 14 days.",
+    "5 seconds each. The limit",
+    "4 days. The limit is 10,000",       # starts inside "14"
+    "5 seconds each." + " " * 10,        # too short once normalized
+    "The limit is 10,000 messages and 2",  # ends inside "2.5"
+])
+def test_altered_or_cut_quote_refused(quote):
+    assert _check("ok", quote).reason == "no_verified_citation"
+
+
+def test_number_in_answer_must_be_in_a_quote():
+    q = "Dead-lettered messages are retained for 14 days."
+    assert _check("Kept for 90 days.", q).reason == "unsupported_number"
+    assert not _check("Kept for 14 days.", q).refused
+    assert not _check("Up to 10000 messages.", "The limit is 10,000 messages").refused
+    assert _check("It takes 5 seconds.", "The limit is 10,000 messages and 2.5 seconds each").refused
+
+
+def test_extractive_answer_from_long_sentence_verifies():
+    hit = Hit("c", "[S]\n" + "alphabet " * 80 + "ends in 7 days.", 0.9)
+    raw, _ = ExtractiveGenerator().generate("alphabet", [hit])
+    assert not verify(raw, {"c": hit.text}).refused
+
+
+# --- own documents and trace ------------------------------------------------------
+def _overlap(q: str, docs: list[str]) -> list[float]:
+    terms = set(q.lower().split())
+    return [0.9 if terms & set(d.lower().split()) else 0.1 for d in docs]
+
+
+def test_document_chunks_are_unique_bounded_and_verbatim():
+    text = "# Same\none\n\n# Same\ntwo\n\n" + "word number 7 sits here. " * 300 + "\n\n" + "x" * 5000
+    chunks = chunk_document("doc", text, max_tokens=100)
+    assert len({c.chunk_id for c in chunks}) == len(chunks)
+    assert max(len(c.text) for c in chunks) <= 500
+    body = "".join(c.text.split("]\n", 1)[1] for c in chunks)
+    assert body.count("word number 7 sits here.") == 300 and body.count("x") == 5000
+
+
+def test_search_document_without_shared_words_still_reranks():
+    r = search_document("zzz", chunk_document("d", "# A\nhello world"), _overlap)
+    assert r.refused and r.top_score == 0.1 and len(r.hits) == 1
+    assert search_document("hello", [], _overlap).refused
+
+
+def _doc_service(tmp_path):
+    fr = FakeRetriever(Retrieval([Hit("d::retry::0", CTX["d::retry::0"], 0.9)], False, 0.9))
+    fr.rerank = _overlap
+    return CiteGuard(connect(str(tmp_path / "t.db")), fr, ExtractiveGenerator())
+
+
+def test_ask_document_answers_and_stores_nothing(tmp_path):
+    cg = _doc_service(tmp_path)
+    a = cg.ask_document("What is the refund window?", "# Refunds\nThe refund window is 45 days from delivery.", "policy.md")
+    assert not a.refused and "45 days" in a.answer
+    assert a.sources[0].section == "Refunds" and a.sources[0].chunk_id == a.citations[0].chunk_id
+    assert cg.db.execute("SELECT (SELECT count(*) FROM query_cache) + (SELECT count(*) FROM query_log)").fetchone()[0] == 0
+
+
+def test_answer_carries_trace_even_when_cached(tmp_path):
+    cg = _doc_service(tmp_path)
+    for a in (cg.ask("backoff base"), cg.ask("backoff base")):
+        assert a.threshold == cg.s.refuse_below and a.sources[0].section == "Retry" and a.sources[0].score == 0.9
+
+
+def test_http_api(tmp_path):
+    main.STATE["cg"] = _doc_service(tmp_path)
+    client = TestClient(main.app)  # no lifespan: no model loading
+    ok = client.post("/ask-document", json={"question": "refund window", "document": "The refund window is 45 days."})
+    assert ok.status_code == 200 and not ok.json()["refused"]
+    for bad in ("", "   \n ", "x" * (main.MAX_DOCUMENT_CHARS + 1)):
+        assert client.post("/ask-document", json={"question": "refund window", "document": bad}).status_code == 422
+    assert client.get("/healthz").json()["max_document_chars"] == main.MAX_DOCUMENT_CHARS
+    assert "CiteGuard" in client.get("/").text
+
+
+def test_long_document_reranks_only_the_best_matches():
+    seen = []
+    chunks = chunk_document("d", "\n\n".join(f"# Part {i}\nfiller text" for i in range(50)) + "\n\n# Last\nthe refund window is 45 days")
+    r = search_document("refund window", chunks, lambda q, docs: seen.extend(docs) or _overlap(q, docs))
+    assert len(seen) == SETTINGS.document_candidates and "45 days" in r.hits[0].text
+
+
+# --- load and hostile input -------------------------------------------------------
+def test_models_run_one_at_a_time_and_a_full_queue_is_rejected(tmp_path):
+    cg = _doc_service(tmp_path)
+    release, running, peak = threading.Event(), [], []
+
+    def slow(q, docs):
+        running.append(1); peak.append(len(running))
+        release.wait(10); running.pop()
+        return _overlap(q, docs)
+
+    cg.retriever.rerank = slow
+    size = SETTINGS.max_queue
+    with ThreadPoolExecutor(size) as pool:
+        jobs = [pool.submit(cg.ask_document, "refund window", "The refund window is 45 days.") for _ in range(size)]
+        while cg._slots.acquire(blocking=False):  # wait until every job holds a slot
+            cg._slots.release(); time.sleep(0.01)
+        main.STATE["cg"] = cg
+        r = TestClient(main.app).post("/ask-document", json={"question": "refund window", "document": "text"})
+        assert r.status_code == 503 and r.headers["retry-after"]
+        release.set()
+        assert all(not j.result().refused for j in jobs)
+    assert max(peak) == 1
+    assert not cg.ask_document("refund window", "The refund window is 45 days.").refused  # slots were returned
+
+
+def test_invalid_input_is_rejected_without_echoing_it(tmp_path):
+    main.STATE["cg"] = _doc_service(tmp_path)
+    client = TestClient(main.app)
+    r = client.post("/ask", content=b'{"question":"ab\\ud800cd"}', headers={"Content-Type": "application/json"})
+    assert r.status_code == 422
+    r = client.post("/ask-document", json={"question": "x", "document": "private text"})
+    assert r.status_code == 422 and "private text" not in r.text and r.json()["detail"][0]["loc"] == ["body", "question"]
+
+
+def test_cache_survives_many_threads(tmp_path):
+    cg = _doc_service(tmp_path)
+    cg.ask("backoff base")
+    with ThreadPoolExecutor(16) as pool:
+        answers = list(pool.map(lambda _: cg.ask("backoff base"), range(300)))
+    assert all(a.cached and not a.refused for a in answers)
+    assert cg.db.execute("SELECT count(*) FROM query_log").fetchone()[0] == 301

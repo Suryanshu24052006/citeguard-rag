@@ -14,5 +14,5 @@ jobs:
         with:
           python-version: "3.11"
       # Unit tests need no ML stack: models are imported lazily inside Retriever.
-      - run: pip install pydantic rapidfuzz pytest
+      - run: pip install pydantic fastapi httpx pytest
       - run: pytest -q

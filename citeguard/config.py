@@ -37,7 +37,10 @@ class Settings:
     max_context_tokens: int = 1500
     max_output_tokens: int = 1024  # gpt-oss reasoning tokens count against this budget
     chunk_max_tokens: int = 350
-    fuzz_threshold: float = 90.0  # rapidfuzz partial_ratio for a verbatim quote
+    # Supplied documents are chunked and reranked on every question, so both limits bound latency on a small CPU.
+    document_chunk_tokens: int = 120
+    document_candidates: int = 8
+    max_queue: int = 8            # uncached questions running or waiting; beyond this /ask returns 503
     min_quote_chars: int = 20
 
 

@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Ask your docs a question. Every answer carries an exact quote, or CiteGuard refuses.">
+<title>CiteGuard: answers with exact quotes, or none</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%2314213d'/%3E%3Cpath d='M7 19h18v6H7z' fill='%23ffd84d'/%3E%3Cpath d='M9 8h5v6l-3 4H8l2-4H9zm9 0h5v6l-3 4h-3l2-4h-1z' fill='%23fff'/%3E%3C/svg%3E">
+<style>
+:root{
+  color-scheme:light;
+  --bg:#eef1f5;--card:#fff;--ink:#14213d;--soft:#55617a;--line:#d3dae5;--field:#fff;
+  --accent:#2447c5;--on-accent:#fff;--mark:#ffe16b;--mark-ink:#14213d;
+  --ok:#0b6b4b;--ok-bg:#dff3ea;--no:#a3341f;--no-bg:#fbe6e0;
+}
+:root[data-theme=dark]{
+  color-scheme:dark;
+  --bg:#0e1524;--card:#172034;--ink:#e9eef8;--soft:#a3afc6;--line:#2e3a54;--field:#111a2b;
+  --accent:#8fa8ff;--on-accent:#0e1524;--mark:#ffd84d;--mark-ink:#14213d;
+  --ok:#7fdcb5;--ok-bg:#12382d;--no:#ffac98;--no-bg:#43211b;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Segoe UI",system-ui,-apple-system,sans-serif}
+a{color:var(--accent)}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+[hidden]{display:none!important}
+.wrap{max-width:1120px;margin:0 auto;padding:0 20px 56px}
+header{display:flex;align-items:center;gap:18px;padding:18px 0;flex-wrap:wrap}
+.brand{font-weight:700;font-size:19px;display:flex;align-items:center;gap:10px;margin-right:auto}
+.brand svg{width:30px;height:30px}
+header a{text-decoration:none;font-size:15px}
+header a:hover{text-decoration:underline}
+h1{font-size:clamp(30px,5vw,48px);line-height:1.12;letter-spacing:-.025em;margin:30px 0 12px;text-wrap:balance}
+h1 mark{white-space:nowrap;padding:0 .12em;border-radius:4px}
+mark{background:var(--mark);color:var(--mark-ink)}
+.lead{color:var(--soft);font-size:18px;max-width:42em;margin:0 0 26px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px}
+.modes{display:inline-flex;border:1px solid var(--line);border-radius:9px;padding:3px;margin-bottom:14px;background:var(--bg)}
+.modes button{border:0;background:none;padding:7px 14px;border-radius:6px;font-size:15px;color:var(--soft)}
+.modes button[aria-pressed=true]{background:var(--card);color:var(--ink);font-weight:600;box-shadow:0 1px 3px #0003}
+label{font-weight:600;font-size:15px;display:block;margin-bottom:6px}
+input[type=text],textarea{width:100%;background:var(--field);border:1px solid var(--line);border-radius:8px;padding:11px 13px}
+textarea{min-height:170px;resize:vertical;font-size:15px}
+.docbar{display:flex;gap:14px;align-items:center;flex-wrap:wrap;font-size:14px;color:var(--soft);margin:8px 0 16px}
+.docbar span:last-child{flex-basis:100%}
+.ask{display:flex;gap:10px}
+.primary{background:var(--accent);color:var(--on-accent);border:0;border-radius:8px;padding:11px 24px;font-weight:600}
+.primary:disabled{opacity:.6;cursor:wait}
+.quiet{background:none;border:1px solid var(--line);border-radius:7px;padding:6px 12px;font-size:14px}
+.quiet:hover{border-color:var(--accent)}
+.examples{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px;align-items:center;font-size:14px;color:var(--soft)}
+#result{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;margin-top:16px;align-items:start}
+#result.single{grid-template-columns:minmax(0,1fr)}
+.badge{display:inline-block;font-weight:700;font-size:14px;padding:4px 11px;border-radius:6px;background:var(--ok-bg);color:var(--ok)}
+.badge.no{background:var(--no-bg);color:var(--no)}
+.answer{font-size:21px;line-height:1.45;margin:14px 0 12px;overflow-wrap:anywhere}
+.why{color:var(--soft);margin:0 0 16px}
+.cite{display:block;width:100%;text-align:left;background:none;border:1px solid var(--line);border-radius:8px;padding:11px 13px;margin-top:8px}
+.cite:hover,.cite[aria-pressed=true]{border-color:var(--accent)}
+.cite[aria-pressed=true]{box-shadow:inset 0 0 0 1px var(--accent)}
+.cite small{display:block;color:var(--soft);margin-top:3px}
+.cite,.passage{overflow-wrap:anywhere}
+.actions{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap}
+h2{font-size:17px;margin:0 0 4px}
+.path{color:var(--soft);font-size:14px;margin:0 0 12px}
+.passage{white-space:pre-wrap;max-height:420px;overflow:auto;border-top:1px solid var(--line);padding-top:12px}
+.passage mark{padding:2px 1px;box-decoration-break:clone;-webkit-box-decoration-break:clone}
+details{grid-column:1/-1}
+summary{cursor:pointer;font-weight:600}
+.row{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,2fr) 48px;gap:14px;align-items:center;font-size:14px;margin-top:10px}
+.row span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row>:last-child{text-align:right;font-variant-numeric:tabular-nums}
+.bar{position:relative;height:12px;background:var(--bg);border-radius:3px}
+.bar i{position:absolute;inset:0 auto 0 0;background:var(--accent);border-radius:3px;min-width:2px}
+.bar b{position:absolute;top:-5px;bottom:-5px;width:2px;background:var(--no)}
+.stats{color:var(--soft);font-size:14px;margin:16px 0 0}
+.how{display:grid;grid-template-columns:repeat(3,1fr);gap:28px;margin-top:44px}
+.how p{margin:0;color:var(--soft);font-size:15px}
+@media(max-width:760px){
+  #result,.how{grid-template-columns:minmax(0,1fr)}
+  .ask{flex-direction:column}
+  .row{grid-template-columns:minmax(0,1fr) 48px}.row .bar{grid-column:1/-1;grid-row:2}
+  header{gap:12px}h1{margin-top:14px}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#14213d"/><path d="M7 19h18v6H7z" fill="#ffd84d"/><path d="M9 8h5v6l-3 4H8l2-4H9zm9 0h5v6l-3 4h-3l2-4h-1z" fill="#fff"/></svg>
+      CiteGuard
+    </div>
+    <a href="/docs">API docs</a>
+    <a href="https://github.com/Suryanshu24052006/citeguard-rag">GitHub</a>
+    <button class="quiet" id="theme" type="button">Dark</button>
+  </header>
+
+  <main>
+    <h1>Answers with an <mark>exact quote</mark>, or no answer.</h1>
+    <p class="lead">Ask a document a question. CiteGuard checks each quote against the source text, and refuses when the document doesn't support an answer.</p>
+
+    <form class="card" id="form">
+      <div class="modes" role="group" aria-label="What to search">
+        <button type="button" data-mode="sample" aria-pressed="true">Sample docs</button>
+        <button type="button" data-mode="own" aria-pressed="false">Your document</button>
+      </div>
+      <div id="own" hidden>
+        <label for="doc">Document text</label>
+        <textarea id="doc" placeholder="Paste Markdown or plain text"></textarea>
+        <div class="docbar">
+          <button class="quiet" type="button" id="open">Open a .md or .txt file</button>
+          <input type="file" id="file" accept=".md,.markdown,.txt,text/plain,text/markdown" hidden>
+          <span id="count"></span>
+          <span id="privacy">Your text is sent to this server to answer the question. It isn't saved.</span>
+        </div>
+      </div>
+      <label for="q">Question</label>
+      <div class="ask">
+        <input type="text" id="q" minlength="3" maxlength="500" required autocomplete="off" placeholder="How long are dead-lettered messages kept?">
+        <button class="primary" id="go">Ask</button>
+      </div>
+      <div class="examples" id="examples">
+        <span>Docs for Ferrule, a made-up message broker. Try:</span>
+        <button class="quiet" type="button">How long are dead-lettered messages kept?</button>
+        <button class="quiet" type="button">What does exit code 4 mean?</button>
+        <button class="quiet" type="button">Is there a Helm chart for Kubernetes?</button>
+      </div>
+    </form>
+
+    <div id="result" aria-live="polite"></div>
+
+    <section class="how" aria-label="How it works">
+      <div><h2>Finds the passages</h2><p>Search picks out the likely passages, then a second model scores each one against your question.</p></div>
+      <div><h2>Refuses early</h2><p>If no passage scores above the cutoff, it stops there. No language model is called, so there is nothing to make up.</p></div>
+      <div><h2>Checks every quote</h2><p>Quotes must match the source exactly, and any number in the answer must appear in a quote. Otherwise the answer is withheld.</p></div>
+    </section>
+  </main>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids); return n; };
+const REASONS = {
+  below_threshold: 'No passage was relevant enough to answer from, so no language model was called.',
+  llm_refused: 'The passages found don\'t contain the answer.',
+  no_verified_citation: 'The draft answer\'s quotes didn\'t match the source, so it was withheld.',
+  unsupported_number: 'The draft answer used a number that its quotes don\'t contain, so it was withheld.',
+  schema_invalid: 'The language model\'s reply wasn\'t in the expected format, so it was withheld.',
+};
+let mode = 'sample', limit = 20000, docName = 'document', run = 0;
+
+// Theme
+const root = document.documentElement;
+function setTheme(t) { root.dataset.theme = t; $('theme').textContent = t === 'dark' ? 'Light' : 'Dark'; $('theme').setAttribute('aria-label', `Switch to ${t === 'dark' ? 'light' : 'dark'} mode`); }
+let saved = null; try { saved = localStorage.getItem('theme'); } catch {}
+setTheme(saved || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+$('theme').onclick = () => { const t = root.dataset.theme === 'dark' ? 'light' : 'dark'; setTheme(t); try { localStorage.setItem('theme', t); } catch {} };
+
+// Input
+function count() {
+  const n = $('doc').value.length;
+  $('count').textContent = `${n.toLocaleString()} of ${limit.toLocaleString()} characters`;
+  $('doc').setCustomValidity(mode !== 'own' ? '' : !$('doc').value.trim() ? 'Paste some text or open a file first.'
+    : n > limit ? `Shorten the text to ${limit.toLocaleString()} characters or fewer.` : '');
+}
+function setMode(m) {
+  mode = m; run++; $('go').disabled = false;
+  document.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === m));
+  $('own').hidden = m !== 'own'; $('examples').hidden = m === 'own';
+  $('q').placeholder = m === 'own' ? 'Ask about your document' : 'How long are dead-lettered messages kept?';
+  $('result').replaceChildren(); count();
+}
+document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => setMode(b.dataset.mode));
+$('doc').oninput = () => { docName = 'document'; count(); };
+$('open').onclick = () => $('file').click();
+$('file').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  $('doc').value = (await f.text()).replace(/\r\n/g, '\n'); docName = f.name.slice(0, 100); e.target.value = ''; count();
+};
+document.querySelectorAll('#examples button').forEach(b => b.onclick = () => { $('q').value = b.textContent; $('form').requestSubmit(); });
+fetch('/healthz').then(r => r.json()).then(h => {
+  limit = h.max_document_chars; count();
+  if (h.generator === 'GroqGenerator') $('privacy').textContent =
+    'Your text is sent to this server and isn\'t saved here. The most relevant passages go to Groq, which writes the answer.';
+}).catch(() => {});
+count();
+
+// Ask
+function message(title, text) {
+  $('result').className = 'single';
+  $('result').replaceChildren(el('div', { className: 'card' }, el('h2', { textContent: title }), el('p', { className: 'why', style: 'margin:0', textContent: text })));
+}
+$('form').onsubmit = async e => {
+  e.preventDefault();
+  const id = ++run, question = $('q').value.trim(), own = mode === 'own', t0 = performance.now();
+  $('go').disabled = true;
+  message('Searching the document', 'If the demo has been idle, waking it can take about a minute.' + (own ? ' Long documents also take longer.' : ''));
+  try {
+    const r = await fetch(own ? '/ask-document' : '/ask', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(own ? { question, document: $('doc').value, name: docName } : { question }),
+    });
+    if (id !== run) return;
+    if (r.status === 422) return message('That question can\'t be sent', 'Use 3 to 500 characters, and keep the document within the limit.');
+    if (r.status === 503) return message('The demo is busy', 'Other questions are waiting. Try again in a few seconds.');
+    if (!r.ok) return message('The server couldn\'t answer', `It returned error ${r.status}. Try again in a minute.`);
+    const a = await r.json();
+    if (id === run) show(question, a, Math.round(performance.now() - t0));
+  } catch { if (id === run) message('Can\'t reach the server', 'Check your connection, then ask again.'); }
+  finally { if (id === run) $('go').disabled = false; }
+};
+
+// Result
+function highlight(text, quote) {
+  const alt = { "'": "['\u2019]", '\u2019': "['\u2019]", '"': '["\u201c\u201d]', '\u201c': '["\u201c\u201d]', '\u201d': '["\u201c\u201d]' };
+  const pattern = quote.trim().split(/\s+/).map(w => [...w].map(c => alt[c] || c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('')).join('\\s+');
+  const m = new RegExp(pattern, 'i').exec(text);
+  return m ? [text.slice(0, m.index), el('mark', { textContent: m[0] }), text.slice(m.index + m[0].length)] : [text];
+}
+function markdown(question, a) {
+  const cites = a.citations.map((c, i) => `${i + 1}. ${c.quote.split('\n').map((l, j) => (j ? '   > ' : '> ') + l).join('\n')}\n\n   Source: \`${c.chunk_id}\``);
+  return `## ${question}\n\n${a.answer}\n${cites.length ? '\n### Citations\n\n' + cites.join('\n\n') + '\n' : ''}`;
+}
+function show(question, a, ms) {
+  const main = el('div', { className: 'card' }), side = el('div', { className: 'card' });
+  const byId = Object.fromEntries(a.sources.map(s => [s.chunk_id, s]));
+  const n = a.citations.length;
+  main.append(el('span', { className: 'badge' + (a.refused ? ' no' : ''), textContent: a.refused ? 'Refused' : `Verified: ${n} exact quote${n > 1 ? 's' : ''}` }),
+    el('p', { className: 'answer', textContent: a.answer }));
+  if (a.refused) main.append(el('p', { className: 'why', textContent: REASONS[a.reason] || a.reason }));
+
+  const open = (c, btn) => {
+    const s = byId[c.chunk_id]; if (!s) return;
+    main.querySelectorAll('.cite').forEach(b => b.setAttribute('aria-pressed', b === btn));
+    const passage = el('div', { className: 'passage', tabIndex: 0 }, ...highlight(s.text, c.quote));
+    side.replaceChildren(el('h2', { textContent: 'Source passage' }), el('p', { className: 'path', textContent: s.section }), passage);
+    const m = passage.querySelector('mark'); if (m) passage.scrollTop = m.offsetTop - passage.offsetTop - 60;
+  };
+  const buttons = a.citations.map(c => {
+    const b = el('button', { className: 'cite', type: 'button' }, `\u201c${c.quote}\u201d`, el('small', { textContent: byId[c.chunk_id]?.section || c.chunk_id }));
+    b.onclick = () => open(c, b); return b;
+  });
+  main.append(...buttons);
+
+  const md = markdown(question, a);
+  const copy = el('button', { className: 'quiet', type: 'button', textContent: 'Copy as Markdown' });
+  copy.onclick = async () => { try { await navigator.clipboard.writeText(md); copy.textContent = 'Copied'; } catch { copy.textContent = 'Copy blocked by browser'; } setTimeout(() => copy.textContent = 'Copy as Markdown', 1800); };
+  const save = el('button', { className: 'quiet', type: 'button', textContent: 'Download .md' });
+  save.onclick = () => { const u = URL.createObjectURL(new Blob([md], { type: 'text/markdown' })); el('a', { href: u, download: 'citeguard-answer.md' }).click(); setTimeout(() => URL.revokeObjectURL(u), 1000); };
+  main.append(el('div', { className: 'actions' }, copy, save));
+
+  const why = el('details', { className: 'card', open: a.refused }, el('summary', { textContent: 'Why this answer?' }),
+    el('p', { className: 'path', style: 'margin:8px 0 0', textContent: `Relevance of the top passages. The red line is the cutoff, ${a.threshold.toFixed(2)}: if nothing passes it, CiteGuard refuses.` }));
+  for (const s of a.sources) {
+    const bar = el('span', { className: 'bar' }, el('i', { style: `width:${s.score * 100}%` }), el('b', { style: `left:${a.threshold * 100}%` }));
+    why.append(el('div', { className: 'row' }, el('span', { textContent: s.section, title: s.section }), bar, el('span', { textContent: s.score.toFixed(2) })));
+  }
+  why.append(el('p', { className: 'stats', textContent: `${ms.toLocaleString()} ms, ${a.tokens.toLocaleString()} tokens${a.cached ? ', from cache' : ''}${a.dropped.length ? `, ${a.dropped.length} unverified quote(s) dropped` : ''}` }));
+
+  $('result').className = n ? '' : 'single';
+  $('result').replaceChildren(main, ...(n ? [side] : []), why);
+  if (n) open(a.citations[0], buttons[0]);
+}
+</script>
+</body>
+</html>
