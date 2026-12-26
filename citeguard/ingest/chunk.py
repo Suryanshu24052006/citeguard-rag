@@ -7,7 +7,7 @@ from dataclasses import dataclass, replace
 
 from citeguard.config import SETTINGS, approx_tokens
 
-HEADING = re.compile(r"^(#{1,6})\s+(.*)$")
+HEADING = re.compile(r"^(#{1,6})\s+(.*?)(?:\s*\{\s*#[^}]*\})?\s*$")  # drops a trailing "{ #anchor }"
 
 
 @dataclass(frozen=True, slots=True)

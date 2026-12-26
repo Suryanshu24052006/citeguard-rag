@@ -11,6 +11,7 @@ from dataclasses import asdict
 from citeguard.api.generate import Generator
 from citeguard.config import SETTINGS, Settings
 from citeguard.ingest.chunk import chunk_document
+from citeguard.ingest.pdf import PdfText, read_pdf
 from citeguard.retrieve.pipeline import Hit, Retrieval, Retriever, search_document
 from citeguard.verify.citations import Source, VerifiedAnswer, normalize, refusal, verify
 
@@ -78,6 +79,11 @@ class CiteGuard:
         with self._model_turn():
             found = search_document(q, chunk_document(name, text), self.retriever.rerank, self.s)
         return self.answer_from(q, found)
+
+    def read_pdf(self, data: bytes, max_chars: int) -> PdfText:
+        """Takes a model turn because parsing a PDF also needs memory and CPU. Nothing is stored."""
+        with self._model_turn():
+            return read_pdf(data, max_chars, max_seconds=30)
 
     def _log(self, q: str, a: VerifiedAnswer, t0: float) -> VerifiedAnswer:
         with self._db_lock, self.db:  # commits on success

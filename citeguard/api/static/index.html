@@ -109,11 +109,12 @@ summary{cursor:pointer;font-weight:600}
       </div>
       <div id="own" hidden>
         <label for="doc">Document text</label>
-        <textarea id="doc" placeholder="Paste Markdown or plain text"></textarea>
+        <textarea id="doc" placeholder="Paste text, or open a file"></textarea>
         <div class="docbar">
-          <button class="quiet" type="button" id="open">Open a .md or .txt file</button>
-          <input type="file" id="file" accept=".md,.markdown,.txt,text/plain,text/markdown" hidden>
+          <button class="quiet" type="button" id="open">Open a PDF, .md or .txt file</button>
+          <input type="file" id="file" accept=".pdf,application/pdf,.md,.markdown,.txt,text/plain,text/markdown" hidden>
           <span id="count"></span>
+          <span id="filenote" role="status"></span>
           <span id="privacy">Your text is sent to this server to answer the question. It isn't saved.</span>
         </div>
       </div>
@@ -150,7 +151,7 @@ const REASONS = {
   unsupported_number: 'The draft answer used a number that its quotes don\'t contain, so it was withheld.',
   schema_invalid: 'The language model\'s reply wasn\'t in the expected format, so it was withheld.',
 };
-let mode = 'sample', limit = 20000, docName = 'document', run = 0;
+let mode = 'sample', limit = 200000, docName = 'document', run = 0;
 
 // Theme
 const root = document.documentElement;
@@ -174,11 +175,26 @@ function setMode(m) {
   $('result').replaceChildren(); count();
 }
 document.querySelectorAll('[data-mode]').forEach(b => b.onclick = () => setMode(b.dataset.mode));
-$('doc').oninput = () => { docName = 'document'; count(); };
+$('doc').oninput = () => { if (!$('doc').value) { docName = 'document'; $('filenote').textContent = ''; } count(); };
 $('open').onclick = () => $('file').click();
 $('file').onchange = async e => {
   const f = e.target.files[0]; if (!f) return;
-  $('doc').value = (await f.text()).replace(/\r\n/g, '\n'); docName = f.name.slice(0, 100); e.target.value = ''; count();
+  e.target.value = '';
+  let text, note = '';
+  if (/\.pdf$/i.test(f.name) || f.type === 'application/pdf') {
+    if (f.size > 5e6) { $('filenote').textContent = 'That PDF is too large. Use one of 5 MB or less.'; return; }
+    const id = ++run; $('open').disabled = $('go').disabled = true; $('filenote').textContent = `Reading ${f.name}`;
+    try {
+      const r = await fetch('/read-pdf', { method: 'POST', headers: { 'Content-Type': 'application/pdf' }, body: f });
+      const p = await r.json().catch(() => ({}));
+      if (id !== run) return;
+      if (!r.ok) { $('filenote').textContent = typeof p.detail === 'string' ? p.detail : 'The server couldn\'t read that PDF. Try again in a minute.'; return; }
+      text = p.text;
+      note = p.pages_read < p.pages_total ? `Loaded the first ${p.pages_read} of ${p.pages_total} pages of ${f.name}.` : `Loaded ${f.name}, ${p.pages_total} page${p.pages_total > 1 ? 's' : ''}.`;
+    } catch { if (id === run) $('filenote').textContent = 'Can\'t reach the server. Check your connection, then try again.'; return; }
+    finally { $('open').disabled = false; if (id === run) $('go').disabled = false; }
+  } else { text = (await f.text()).replace(/\r\n/g, '\n'); note = `Loaded ${f.name}.`; }
+  $('doc').value = text; docName = f.name.slice(0, 100); $('filenote').textContent = note; count();
 };
 document.querySelectorAll('#examples button').forEach(b => b.onclick = () => { $('q').value = b.textContent; $('form').requestSubmit(); });
 fetch('/healthz').then(r => r.json()).then(h => {

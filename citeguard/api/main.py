@@ -5,7 +5,8 @@ import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field
@@ -13,12 +14,14 @@ from pydantic import BaseModel, Field
 from citeguard.api.generate import ExtractiveGenerator, GroqGenerator
 from citeguard.api.service import Busy, CiteGuard
 from citeguard.ingest.index import connect
+from citeguard.ingest.pdf import PdfError
 from citeguard.retrieve.pipeline import Retriever
 from citeguard.verify.citations import VerifiedAnswer
 
 STATE: dict[str, CiteGuard] = {}
 PAGE = Path(__file__).with_name("static") / "index.html"
-MAX_DOCUMENT_CHARS = 20_000  # keeps reranking quick on a small CPU
+MAX_DOCUMENT_CHARS = 200_000  # reranking cost is bounded by Settings.document_candidates, not by length
+MAX_PDF_BYTES = 5_000_000
 
 
 @asynccontextmanager
@@ -63,6 +66,28 @@ def ask(req: AskRequest) -> VerifiedAnswer:
 def ask_document(req: AskDocumentRequest) -> VerifiedAnswer:
     """Ask about text you supply. It is processed in memory and never stored by this service."""
     return STATE["cg"].ask_document(req.question, req.document, req.name)
+
+
+class PdfResponse(BaseModel):
+    text: str
+    pages_read: int
+    pages_total: int
+
+
+@app.post("/read-pdf", response_model=PdfResponse, openapi_extra={
+    "requestBody": {"required": True, "content": {"application/pdf": {"schema": {"type": "string", "format": "binary"}}}}})
+async def read_pdf(request: Request) -> PdfResponse:
+    """Turn a PDF (the raw request body) into text for /ask-document. The file is never stored."""
+    data = bytearray()
+    async for part in request.stream():
+        data += part
+        if len(data) > MAX_PDF_BYTES:
+            raise HTTPException(413, f"Use a PDF of {MAX_PDF_BYTES // 1_000_000} MB or less.")
+    try:
+        p = await run_in_threadpool(STATE["cg"].read_pdf, bytes(data), MAX_DOCUMENT_CHARS)
+    except PdfError as e:
+        raise HTTPException(422, str(e)) from e
+    return PdfResponse(text=p.text, pages_read=p.pages_read, pages_total=p.pages_total)
 
 
 @app.get("/healthz")

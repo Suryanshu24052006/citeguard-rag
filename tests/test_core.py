@@ -15,7 +15,8 @@ from citeguard.api.generate import ExtractiveGenerator
 from citeguard.api.service import CiteGuard
 from citeguard.config import SETTINGS
 from citeguard.ingest.chunk import chunk_document, chunk_markdown
-from citeguard.ingest.index import connect
+from citeguard.ingest.index import connect, load_folder, write_sqlite
+from citeguard.ingest.pdf import PdfError, read_pdf
 from citeguard.retrieve.pipeline import Hit, Retrieval, cap_context, fts_query, rrf, search_document
 from citeguard.verify.citations import verify
 from evals.run_eval import Row, citation_accuracy, recall_at_5, refusal_accuracy, section
@@ -279,3 +280,75 @@ def test_cache_survives_many_threads(tmp_path):
         answers = list(pool.map(lambda _: cg.ask("backoff base"), range(300)))
     assert all(a.cached and not a.refused for a in answers)
     assert cg.db.execute("SELECT count(*) FROM query_log").fetchone()[0] == 301
+
+
+# --- PDFs and folders -------------------------------------------------------------
+def make_pdf(pages: list[list[str]]) -> bytes:
+    """A minimal text PDF, one string per printed line."""
+    objs = ["<</Type/Catalog/Pages 2 0 R>>", "", "<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>"]
+    kids = []
+    for lines in pages:
+        body = "BT /F1 12 Tf 14 TL 50 750 Td " + " ".join(f"({l}) Tj T*" for l in lines) + " ET"
+        objs.append(f"<</Length {len(body)}>>stream\n{body}\nendstream")
+        objs.append(f"<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Resources<</Font<</F1 3 0 R>>>>/Contents {len(objs)} 0 R>>")
+        kids.append(f"{len(objs)} 0 R")
+    objs[1] = f"<</Type/Pages/Kids[{' '.join(kids)}]/Count {len(kids)}>>"
+    out, offsets = b"%PDF-1.4\n", []
+    for i, o in enumerate(objs, 1):
+        offsets.append(len(out))
+        out += f"{i} 0 obj{o}endobj\n".encode()
+    xref = len(out)
+    out += f"xref\n0 {len(objs) + 1}\n0000000000 65535 f \n".encode() + b"".join(f"{o:010} 00000 n \n".encode() for o in offsets)
+    return out + f"trailer<</Size {len(objs) + 1}/Root 1 0 R>>\nstartxref\n{xref}\n%%EOF".encode()
+
+
+POLICY = make_pdf([["Travel policy", "# not a heading"],
+                   ["Employees may book business class when the flight is longer than", "nine hours, and the trip was app-",
+                    "roved by a manager at least 14 days in advance."]])
+
+
+def test_pdf_pages_become_sections_and_wrapped_lines_join():
+    p = read_pdf(POLICY)
+    assert (p.pages_read, p.pages_total) == (2, 2)
+    chunks = chunk_document("policy.pdf", p.text)
+    assert [c.section for c in chunks] == ["Page 1", "Page 2"]
+    assert "longer than nine hours, and the trip was approved by a manager at least 14 days" in chunks[1].text
+
+
+def test_pdf_limits_and_unreadable_files():
+    many = make_pdf([["Some text on this page."]] * 5)
+    assert read_pdf(many, max_chars=90).pages_read == 2
+    for data, message in ((b"not a pdf", "couldn't be read"), (POLICY[:200], "couldn't be read"), (make_pdf([[]]), "No text found")):
+        with pytest.raises(PdfError, match=message):
+            read_pdf(data)
+
+
+def test_http_pdf_round_trip(tmp_path):
+    main.STATE["cg"] = _doc_service(tmp_path)
+    client = TestClient(main.app)
+    r = client.post("/read-pdf", content=POLICY)
+    assert r.status_code == 200 and r.json()["pages_total"] == 2
+    a = client.post("/ask-document", json={"question": "manager business class", "document": r.json()["text"], "name": "policy.pdf"}).json()
+    assert a["citations"][0]["chunk_id"].startswith("policy.pdf::page-2") and a["sources"][0]["section"] == "Page 2"
+    assert client.post("/read-pdf", content=b"nope").status_code == 422
+    assert client.post("/read-pdf", content=b"x" * (main.MAX_PDF_BYTES + 1)).status_code == 413
+
+
+def test_folder_loading_handles_subfolders_types_and_bad_files(tmp_path):
+    (tmp_path / "a").mkdir()
+    (tmp_path / "x.md").write_text("# T { #anchor }\none", encoding="utf-8")
+    (tmp_path / "a" / "x.md").write_text("# T\ntwo", encoding="utf-8")
+    (tmp_path / "x.txt").write_text("three", encoding="utf-8")
+    (tmp_path / "p.pdf").write_bytes(POLICY)
+    (tmp_path / "bad.pdf").write_bytes(b"nope")
+    chunks = load_folder(str(tmp_path))
+    assert {c.doc_id for c in chunks} == {"x", "a/x", "x.txt", "p.pdf"}
+    assert len({c.chunk_id for c in chunks}) == len(chunks)
+    assert next(c for c in chunks if c.doc_id == "x").section == "T"
+
+
+def test_reindexing_clears_cached_answers(tmp_path):
+    cg = _doc_service(tmp_path)
+    cg.ask("backoff base")
+    write_sqlite(cg.db, chunk_markdown("d", "# New\ntext"))
+    assert not cg.ask("backoff base").cached

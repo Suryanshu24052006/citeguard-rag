@@ -1,4 +1,4 @@
-"""Build both indexes from a folder of Markdown: SQLite FTS5 (BM25) + Qdrant local (dense BGE).
+"""Build both indexes from a folder of Markdown, text and PDF files: SQLite FTS5 (BM25) + Qdrant local (dense BGE).
 
 Usage: python -m citeguard.ingest.index data/corpus
 """
@@ -10,7 +10,8 @@ import uuid
 from pathlib import Path
 
 from citeguard.config import SETTINGS, Settings
-from citeguard.ingest.chunk import Chunk, chunk_markdown
+from citeguard.ingest.chunk import Chunk, chunk_document, chunk_markdown
+from citeguard.ingest.pdf import PdfError, read_pdf
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS chunks(chunk_id TEXT PRIMARY KEY, doc_id TEXT, section TEXT, text TEXT);
@@ -30,7 +31,8 @@ def connect(path: str = SETTINGS.db_path) -> sqlite3.Connection:
 
 
 def write_sqlite(db: sqlite3.Connection, chunks: list[Chunk]) -> None:
-    db.execute("DELETE FROM chunks"); db.execute("DELETE FROM chunks_fts")
+    for table in ("chunks", "chunks_fts", "query_cache"):  # cached answers cite the old documents
+        db.execute(f"DELETE FROM {table}")
     rows = [(c.chunk_id, c.doc_id, c.section, c.text) for c in chunks]
     db.executemany("INSERT INTO chunks VALUES (?,?,?,?)", rows)
     db.executemany("INSERT INTO chunks_fts VALUES (?,?,?)", [(r[0], r[2], r[3]) for r in rows])
@@ -54,8 +56,27 @@ def write_qdrant(chunks: list[Chunk], s: Settings = SETTINGS) -> None:
     qd.close()
 
 
+def load_folder(corpus_dir: str) -> list[Chunk]:
+    """Chunk every supported file, subfolders included. Unreadable PDFs are reported and skipped."""
+    root, chunks = Path(corpus_dir), []
+    for p in sorted(root.rglob("*")):
+        name, kind = p.relative_to(root), p.suffix.lower()
+        if kind in (".md", ".markdown"):
+            chunks += chunk_markdown(name.with_suffix("").as_posix(), p.read_text(encoding="utf-8"))
+        elif kind == ".txt":
+            chunks += chunk_document(name.as_posix(), p.read_text(encoding="utf-8"), SETTINGS.chunk_max_tokens)
+        elif kind == ".pdf":
+            try:
+                chunks += chunk_document(name.as_posix(), read_pdf(p.read_bytes()).text, SETTINGS.chunk_max_tokens)
+            except PdfError as e:
+                print(f"skipped {name}: {e}", file=sys.stderr)
+    return chunks
+
+
 def ingest(corpus_dir: str) -> list[Chunk]:
-    chunks = [c for p in sorted(Path(corpus_dir).glob("*.md")) for c in chunk_markdown(p.stem, p.read_text(encoding="utf-8"))]
+    chunks = load_folder(corpus_dir)
+    if not chunks:
+        raise SystemExit(f"No .md, .txt or .pdf text found in {corpus_dir}")
     write_sqlite(connect(), chunks)
     write_qdrant(chunks)
     return chunks
